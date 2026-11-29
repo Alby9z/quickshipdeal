@@ -1,4 +1,16 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["fra1"]
+  "regions": ["fra1"],
+  "functions": {
+    "src/app/api/schedules/cj-sync/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "cj-sync-produits": {
+      "schedule": "0 */6 * * *",
+      "timezone": "Europe/Paris",
+      "function": "api/schedules/cj-sync"
+    }
+  }
 }

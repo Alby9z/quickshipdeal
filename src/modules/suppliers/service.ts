@@ -5,7 +5,8 @@ import { supplierAdapter, adapterStatus } from "@/integrations/suppliers";
 import type { SupplierCatalogItem } from "@/integrations/suppliers/adapter";
 import { notifyAdmins } from "@/modules/audit/service";
 import { notifyStatusChange, transitionOrder } from "@/modules/orders/service";
-import { priceFromMarginRule } from "@/modules/pricing/pricing";
+import { applicableVatBps, priceFromMarginRule } from "@/modules/pricing/pricing";
+import { getSetting } from "@/modules/settings/service";
 
 /**
  * Met à jour une référence fournisseur et, si elle est liée à un produit :
@@ -41,9 +42,18 @@ export async function applySupplierItem(tx: Tx, supplier: Supplier, item: Suppli
     },
   });
 
-  if (!sp.productId) return { priceChanged };
-  const product = await tx.product.findUnique({ where: { id: sp.productId } });
-  if (!product) return { priceChanged };
+  if (sp.productId) await updateLinkedProduct(tx, supplier, sp.productId, { costPriceCents: item.costPriceCents, availability: item.availability });
+  return { priceChanged };
+}
+
+/**
+ * Répercute un nouveau prix d'achat / une disponibilité sur le produit de la boutique :
+ * historique du coût, prix de vente recalculé seulement si la marge automatique est activée,
+ * sinon alerte. Retourne le produit à jour (null s'il n'existe plus).
+ */
+export async function updateLinkedProduct(tx: Tx, supplier: Supplier, productId: string, item: { costPriceCents?: number | null; availability?: AvailabilityStatus }) {
+  const product = await tx.product.findUnique({ where: { id: productId } });
+  if (!product) return null;
 
   const data: { costPriceCents?: number; availability?: AvailabilityStatus; priceCents?: number } = {};
   if (item.availability && item.availability !== product.availability) data.availability = item.availability;
@@ -53,7 +63,9 @@ export async function applySupplierItem(tx: Tx, supplier: Supplier, item: Suppli
       data: { productId: product.id, field: "costPriceCents", oldValueCents: product.costPriceCents, newValueCents: item.costPriceCents, source: "supplier_sync", reason: `Synchro ${supplier.name}` },
     });
     if (supplier.autoApplyMargin) {
-      const suggested = priceFromMarginRule(item.costPriceCents, { type: supplier.marginRuleType, value: supplier.marginRuleValue }, product.vatRateBps);
+      // Même calcul qu'à l'import : TVA ajoutée seulement si la boutique est assujettie.
+      const { vatMode } = await getSetting("tax");
+      const suggested = priceFromMarginRule(item.costPriceCents, { type: supplier.marginRuleType, value: supplier.marginRuleValue }, applicableVatBps(product.vatRateBps, vatMode));
       if (suggested != null && suggested !== product.priceCents) {
         data.priceCents = suggested;
         await tx.priceHistory.create({
@@ -73,8 +85,8 @@ export async function applySupplierItem(tx: Tx, supplier: Supplier, item: Suppli
       );
     }
   }
-  if (Object.keys(data).length) await tx.product.update({ where: { id: product.id }, data });
-  return { priceChanged };
+  if (Object.keys(data).length) return tx.product.update({ where: { id: product.id }, data });
+  return product;
 }
 
 /** Synchronisation d'un fournisseur (appelée par le worker). Journalisée dans SupplierSync. */

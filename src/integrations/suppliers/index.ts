@@ -31,13 +31,14 @@ const bigbuy: SupplierAdapter = {
  * CJdropshipping — API v2.0 (voir src/integrations/cj).
  * Configuré dès que CJ_API_KEY est renseignée ; la connexion réelle est vérifiée
  * par le bouton « Tester la connexion » de la fiche fournisseur.
- * Import produits, synchronisation et transmission des commandes : étapes suivantes.
+ * Import produits et synchronisation prix/stocks : src/modules/suppliers/cj-import.ts et cj-sync.ts.
+ * Transmission des commandes : étape suivante.
  */
 const cj: SupplierAdapter = {
   key: "CJDROPSHIPPING",
   label: "CJdropshipping",
   configured: () => IMPLEMENTED.CJDROPSHIPPING === true && Boolean(env().CJ_API_KEY),
-  capabilities: () => ({ ...none, categories: true }),
+  capabilities: () => ({ ...none, categories: true, prices: true, stock: true }),
 };
 
 const other: SupplierAdapter = { key: "OTHER_API", label: "Autre API", configured: () => false, capabilities: () => none };
