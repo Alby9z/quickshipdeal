@@ -37,8 +37,8 @@ describe("client CJ", () => {
     await cjRequest("/product/getCategory");
     await cjRequest("/product/getCategory");
     expect(calls.map((c) => c.url)).toEqual(["/api2.0/v1/authentication/getAccessToken", "/api2.0/v1/product/getCategory", "/api2.0/v1/product/getCategory"]);
-    expect(calls[0].body).toEqual({ apiKey: "CJ0000000@api@test-key" });
-    expect(calls[1].token).toBe("tok-1");
+    expect(calls[0]?.body).toEqual({ apiKey: "CJ0000000@api@test-key" });
+    expect(calls[1]?.token).toBe("tok-1");
     const stored = await db.integrationToken.findUniqueOrThrow({ where: { provider: "cjdropshipping" } });
     expect(stored.accountId).toBe("42");
   });
@@ -48,7 +48,7 @@ describe("client CJ", () => {
     mockFetch((url) => (url.pathname.endsWith("/refreshAccessToken") ? ok({ accessToken: "tok-2", accessTokenExpiryDate: future(180), refreshToken: "ref-2", refreshTokenExpiryDate: future(180) }) : ok([])));
     await cjRequest("/product/getCategory");
     expect(calls[0]).toMatchObject({ url: "/api2.0/v1/authentication/refreshAccessToken", body: { refreshToken: "ref-1" } });
-    expect(calls[1].token).toBe("tok-2");
+    expect(calls[1]?.token).toBe("tok-2");
   });
 
   it("redemande un jeton une seule fois si CJ refuse celui en base", async () => {
