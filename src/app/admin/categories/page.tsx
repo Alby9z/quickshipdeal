@@ -2,58 +2,394 @@ import { db } from "@/lib/db";
 import { requireStaff } from "@/modules/auth/session";
 import { AdminTitle, Panel } from "@/components/admin/ui";
 import { AdminForm } from "@/components/admin/action-form";
-import { Input, Select, Textarea, Checkbox, Field } from "@/components/ui/form";
-import { saveCategoryAction, deleteCategoryAction } from "@/actions/admin-products";
+import {
+  Input,
+  Select,
+  Textarea,
+  Checkbox,
+  Field,
+} from "@/components/ui/form";
+import {
+  saveCategoryAction,
+  deleteCategoryAction,
+} from "@/actions/admin-products";
 
-export const metadata = { title: "Catégories" };
+export const metadata = { title: "Gestion des catégories" };
 
-type Cat = { id: string; name: string; slug: string; description: string | null; parentId: string | null; position: number; isVisible: boolean; imageUrl: string | null; seo: { title: string | null; description: string | null } | null; _count: { primaryProducts: number } };
+type Cat = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  parentId: string | null;
+  position: number;
+  isVisible: boolean;
+  imageUrl: string | null;
+  seo: {
+    title: string | null;
+    description: string | null;
+  } | null;
+  _count: { primaryProducts: number };
+};
 
-function CategoryFields({ c, all }: { c?: Cat; all: Cat[] }) {
+function getDescendantIds(id: string, all: Cat[]): Set<string> {
+  const descendants = new Set<string>();
+  const queue = [id];
+
+  while (queue.length > 0) {
+    const currentId = queue.shift()!;
+
+    for (const category of all) {
+      if (category.parentId === currentId && !descendants.has(category.id)) {
+        descendants.add(category.id);
+        queue.push(category.id);
+      }
+    }
+  }
+
+  return descendants;
+}
+
+function getCategoryLabel(category: Cat, all: Cat[]): string {
+  const ancestors: string[] = [];
+  let current = category;
+
+  while (current.parentId) {
+    const parent = all.find((item) => item.id === current.parentId);
+    if (!parent) break;
+
+    ancestors.unshift(parent.name);
+    current = parent;
+  }
+
+  return [...ancestors, category.name].join(" / ");
+}
+
+function CategoryFields({
+  c,
+  all,
+}: {
+  c?: Cat;
+  all: Cat[];
+}) {
+  const excluded = c
+    ? getDescendantIds(c.id, all)
+    : new Set<string>();
+
+  if (c) excluded.add(c.id);
+
+  const availableParents = all.filter(
+    (category) => !excluded.has(category.id),
+  );
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="space-y-5">
       {c && <input type="hidden" name="id" value={c.id} />}
-      <Field label="Nom *"><Input name="name" defaultValue={c?.name} required /></Field>
-      <Field label="Slug"><Input name="slug" defaultValue={c?.slug} /></Field>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Nom de la catégorie *">
+          <Input
+            name="name"
+            defaultValue={c?.name}
+            placeholder="Ex : Maison et décoration"
+            required
+          />
+        </Field>
+
+        <Field label="Identifiant URL (slug)">
+          <Input
+            name="slug"
+            defaultValue={c?.slug}
+            placeholder="maison-decoration"
+          />
+        </Field>
+      </div>
+
       <Field label="Catégorie parente">
-        <Select name="parentId" defaultValue={c?.parentId ?? ""}><option value="">Aucune (niveau 1)</option>{all.filter((x) => x.id !== c?.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
+        <Select
+          name="parentId"
+          defaultValue={c?.parentId ?? ""}
+        >
+          <option value="">Aucune — catégorie principale</option>
+          {availableParents.map((category) => (
+            <option key={category.id} value={category.id}>
+              {getCategoryLabel(category, all)}
+            </option>
+          ))}
+        </Select>
+        <p className="mt-1 text-xs text-muted">
+          Choisis une catégorie parente pour créer une sous-catégorie.
+        </p>
       </Field>
-      <Field label="Ordre"><Input name="position" type="number" defaultValue={c?.position ?? 0} /></Field>
-      <Field label="Image (URL https)" className="sm:col-span-2"><Input name="imageUrl" defaultValue={c?.imageUrl ?? ""} /></Field>
-      <Field label="Description" className="sm:col-span-2"><Textarea name="description" defaultValue={c?.description ?? ""} className="min-h-16" /></Field>
-      <Field label="Titre SEO"><Input name="seoTitle" defaultValue={c?.seo?.title ?? ""} /></Field>
-      <Field label="Meta description"><Input name="seoDescription" defaultValue={c?.seo?.description ?? ""} /></Field>
-      <Checkbox name="isVisible" label="Visible en boutique" defaultChecked={c?.isVisible ?? true} />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Ordre d'affichage">
+          <Input
+            name="position"
+            type="number"
+            defaultValue={c?.position ?? 0}
+          />
+        </Field>
+
+        <Field label="Image (URL HTTPS)">
+          <Input
+            name="imageUrl"
+            defaultValue={c?.imageUrl ?? ""}
+            placeholder="https://..."
+          />
+        </Field>
+      </div>
+
+      <Field label="Description">
+        <Textarea
+          name="description"
+          defaultValue={c?.description ?? ""}
+          placeholder="Présente cette catégorie à tes clients..."
+          className="min-h-24"
+        />
+      </Field>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Titre SEO">
+          <Input
+            name="seoTitle"
+            defaultValue={c?.seo?.title ?? ""}
+            placeholder="Titre pour Google"
+          />
+        </Field>
+
+        <Field label="Meta description">
+          <Input
+            name="seoDescription"
+            defaultValue={c?.seo?.description ?? ""}
+            placeholder="Description pour les moteurs de recherche"
+          />
+        </Field>
+      </div>
+
+      <div className="rounded-xl border border-line bg-gray-50 p-3">
+        <Checkbox
+          name="isVisible"
+          label="Afficher cette catégorie dans la boutique"
+          defaultChecked={c?.isVisible ?? true}
+        />
+      </div>
     </div>
   );
 }
 
 export default async function Categories() {
   await requireStaff("category:write");
-  const all = await db.category.findMany({ orderBy: [{ parentId: "asc" }, { position: "asc" }, { name: "asc" }], include: { seo: { select: { title: true, description: true } }, _count: { select: { primaryProducts: true } } } });
-  const roots = all.filter((c) => !c.parentId);
-  const childrenOf = (id: string) => all.filter((c) => c.parentId === id);
-  const Item = ({ c, depth }: { c: Cat; depth: number }) => (
-    <>
-      <details className="rounded-xl border border-line bg-white" style={{ marginLeft: depth * 24 }}>
-        <summary className="flex cursor-pointer items-center justify-between gap-3 p-3 text-sm"><span className="font-semibold">{c.name}</span><span className="text-xs text-muted">/{c.slug} · {c._count.primaryProducts} produit(s){c.isVisible ? "" : " · masquée"}</span></summary>
-        <div className="space-y-3 border-t border-line p-4">
-          <AdminForm action={saveCategoryAction} submit="Enregistrer"><CategoryFields c={c} all={all} /></AdminForm>
-          <AdminForm action={deleteCategoryAction} submit="Supprimer" variant="outline" confirm="Supprimer cette catégorie ?"><input type="hidden" name="id" value={c.id} /></AdminForm>
-        </div>
-      </details>
-      {childrenOf(c.id).map((ch) => <Item key={ch.id} c={ch} depth={depth + 1} />)}
-    </>
+
+  const all: Cat[] = await db.category.findMany({
+    orderBy: [
+      { parentId: "asc" },
+      { position: "asc" },
+      { name: "asc" },
+    ],
+    include: {
+      seo: {
+        select: {
+          title: true,
+          description: true,
+        },
+      },
+      _count: {
+        select: {
+          primaryProducts: true,
+        },
+      },
+    },
+  });
+
+  const roots = all.filter((category) => !category.parentId);
+
+  const childrenOf = (id: string) =>
+    all.filter((category) => category.parentId === id);
+
+  const visibleCount = all.filter((category) => category.isVisible).length;
+  const hiddenCount = all.length - visibleCount;
+  const productCount = all.reduce(
+    (total, category) => total + category._count.primaryProducts,
+    0,
   );
+
+  const Item = ({
+    c,
+    depth,
+  }: {
+    c: Cat;
+    depth: number;
+  }) => {
+    const children = childrenOf(c.id);
+
+    return (
+      <div
+        className="space-y-2"
+        style={{ marginLeft: depth > 0 ? 24 : 0 }}
+      >
+        <details className="group overflow-hidden rounded-xl border border-line bg-white shadow-sm">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 transition hover:bg-gray-50">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-sm font-semibold">
+                {depth === 0 ? "▦" : "↳"}
+              </span>
+
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="truncate text-sm font-semibold text-gray-900">
+                    {c.name}
+                  </span>
+
+                  {!c.isVisible && (
+                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">
+                      Masquée
+                    </span>
+                  )}
+                </div>
+
+                <p className="mt-1 truncate text-xs text-muted">
+                  /{c.slug} · {c._count.primaryProducts} produit(s)
+                  {children.length > 0 &&
+                    ` · ${children.length} sous-catégorie(s)`}
+                </p>
+              </div>
+            </div>
+
+            <span className="shrink-0 text-xs text-muted transition group-open:rotate-180">
+              ▼
+            </span>
+          </summary>
+
+          <div className="space-y-4 border-t border-line bg-gray-50/60 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">
+                Modifier la catégorie
+              </h3>
+              <span className="text-xs text-muted">
+                Niveau {depth + 1}
+              </span>
+            </div>
+
+            <AdminForm
+              action={saveCategoryAction}
+              submit="Enregistrer les modifications"
+            >
+              <CategoryFields c={c} all={all} />
+            </AdminForm>
+
+            <div className="border-t border-line pt-3">
+              <AdminForm
+                action={deleteCategoryAction}
+                submit="Supprimer cette catégorie"
+                variant="outline"
+                confirm="Confirmer la suppression de cette catégorie ?"
+              >
+                <input type="hidden" name="id" value={c.id} />
+              </AdminForm>
+            </div>
+          </div>
+        </details>
+
+        {children.length > 0 && (
+          <div className="space-y-2 border-l-2 border-gray-200 pl-3">
+            {children.map((child) => (
+              <Item
+                key={child.id}
+                c={child}
+                depth={depth + 1}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <>
-      <AdminTitle title="Catégories" description="Arborescence du catalogue." />
-      <div className="grid gap-6 xl:grid-cols-[1fr_420px]">
-        <div className="space-y-2">
-          {all.length === 0 && <p className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-sm text-muted">Aucune catégorie. Créez la première avec le formulaire.</p>}
-          {roots.map((c) => <Item key={c.id} c={c} depth={0} />)}
+      <AdminTitle
+        title="Gestion du catalogue"
+        description="Organise les univers, catégories et sous-catégories de QuickShipDeals."
+      />
+
+      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-line bg-white p-4">
+          <p className="text-xs text-muted">Catégories totales</p>
+          <p className="mt-1 text-2xl font-bold">{all.length}</p>
         </div>
-        <Panel title="Nouvelle catégorie"><AdminForm action={saveCategoryAction} submit="Créer"><CategoryFields all={all} /></AdminForm></Panel>
+
+        <div className="rounded-xl border border-line bg-white p-4">
+          <p className="text-xs text-muted">Catégories visibles</p>
+          <p className="mt-1 text-2xl font-bold">{visibleCount}</p>
+        </div>
+
+        <div className="rounded-xl border border-line bg-white p-4">
+          <p className="text-xs text-muted">Produits associés</p>
+          <p className="mt-1 text-2xl font-bold">{productCount}</p>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-6 xl:grid-cols-[1fr_420px]">
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold">
+                Arborescence du catalogue
+              </h2>
+              <p className="mt-1 text-xs text-muted">
+                Déplie une catégorie pour la modifier et gérer ses sous-catégories.
+              </p>
+            </div>
+
+            <span className="rounded-full bg-gray-100 px-3 py-1 text-xs text-muted">
+              {roots.length} univers principal(aux)
+            </span>
+          </div>
+
+          {all.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line bg-white p-10 text-center">
+              <p className="font-semibold">Ton catalogue est vide</p>
+              <p className="mt-2 text-sm text-muted">
+                Crée ton premier univers avec le formulaire.
+              </p>
+            </div>
+          ) : roots.length === 0 ? (
+            <div className="rounded-xl border border-line bg-white p-5 text-sm text-muted">
+              Aucune catégorie principale trouvée.
+            </div>
+          ) : (
+            roots.map((category) => (
+              <Item
+                key={category.id}
+                c={category}
+                depth={0}
+              />
+            ))
+          )}
+
+          {hiddenCount > 0 && (
+            <p className="text-xs text-muted">
+              {hiddenCount} catégorie(s) masquée(s) dans la boutique.
+            </p>
+          )}
+        </section>
+
+        <div className="xl:sticky xl:top-4">
+          <Panel title="Créer une catégorie">
+            <p className="mb-4 text-sm text-muted">
+              Crée un nouvel univers principal ou rattache-le à une catégorie
+              existante pour créer un sous-menu.
+            </p>
+
+            <AdminForm
+              action={saveCategoryAction}
+              submit="Créer la catégorie"
+            >
+              <CategoryFields all={all} />
+            </AdminForm>
+          </Panel>
+        </div>
       </div>
     </>
   );
