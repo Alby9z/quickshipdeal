@@ -11,6 +11,8 @@ import { createShipment, addTrackingEvent } from "@/modules/shipping/service";
 import { requestRefund } from "@/modules/payments/refunds";
 import { markSupplierOrdered, runSupplierSync, placeSupplierOrders } from "@/modules/suppliers/service";
 import { testCjConnection, importCjCategories, saveCjCategoryMapping } from "@/modules/suppliers/cj";
+import { importCjProduct } from "@/modules/suppliers/cj-import";
+import { getSetting, setSetting } from "@/modules/settings/service";
 import { CjApiError } from "@/integrations/cj/client";
 import { formatDate } from "@/lib/utils";
 import { anonymizeUser, recomputeRating } from "@/modules/customers/service";
@@ -331,4 +333,36 @@ export const cjSaveCategoryMappingAction = adminAction("supplier:write", async (
   const n = await saveCjCategoryMapping(supplierId, entries);
   await audit({ actorId: user.id, action: "supplier.cj_categories_mapping", entityType: "Supplier", entityId: supplierId, changes: { count: n } });
   return { message: "Correspondances enregistrées", revalidate: [`/admin/fournisseurs/${supplierId}/categories-cj`] };
+});
+
+export const cjRateAction = adminAction("supplier:write", async (user, f) => {
+  const supplierId = str(f, "supplierId");
+  const rate = Number(str(f, "rate").replace(",", "."));
+  if (!Number.isFinite(rate) || rate <= 0 || rate > 10) throw new AppError("Taux invalide (ex. 0,92 pour 1 USD = 0,92 EUR).");
+  const current = await getSetting("cj");
+  await setSetting("cj", { ...current, usdToEurRate: rate, rateUpdatedAt: new Date().toISOString() }, user.id);
+  await audit({ actorId: user.id, action: "settings.cj_rate", entityType: "AppSetting", entityId: "cj", changes: { rate } });
+  return { message: `Taux enregistré : 1 USD = ${rate} EUR`, revalidate: [`/admin/fournisseurs/${supplierId}/catalogue-cj`] };
+});
+
+const MAX_IMPORT = 10;
+export const cjImportProductsAction = adminAction("product:write", async (user, f) => {
+  const supplierId = str(f, "supplierId");
+  const pids = [...new Set(f.getAll("pid").map(String).filter(Boolean))];
+  if (pids.length === 0) throw new AppError("Cochez au moins un produit.");
+  if (pids.length > MAX_IMPORT) throw new AppError(`${MAX_IMPORT} produits maximum par import (limite de débit CJ).`);
+  const done: string[] = [];
+  const failed: string[] = [];
+  for (const pid of pids) {
+    try {
+      const r = await importCjProduct(supplierId, pid, user.id);
+      done.push(r.name);
+      await audit({ actorId: user.id, action: "product.cj_import", entityType: "Product", entityId: r.productId, changes: { pid, variants: r.variants } });
+    } catch (e) {
+      failed.push(`${pid} : ${e instanceof AppError ? e.message : cjErrorMessage(e)}`);
+    }
+  }
+  const msg = [done.length ? `${done.length} produit(s) importé(s) en brouillon` : "", failed.length ? `échecs — ${failed.join(" ; ")}` : ""].filter(Boolean).join(" · ");
+  if (done.length === 0) throw new AppError(msg);
+  return { message: msg, revalidate: [`/admin/fournisseurs/${supplierId}/catalogue-cj`, "/admin/produits"] };
 });
