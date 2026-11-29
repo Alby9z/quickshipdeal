@@ -35,6 +35,7 @@ Redis géré (Upstash, Railway, Render…). `REDIS_URL=rediss://…`. Même vale
 - **Manuel** : toujours disponible. Les commandes payées apparaissent « à transmettre » ; vous passez la commande chez le fournisseur et saisissez sa référence.
 - **Import CSV** : Admin → Fournisseurs → fiche → Import CSV (`sku;titre;prix_achat;stock;disponibilite`).
 - **CJ Dropshipping** : `CJ_API_KEY` uniquement (format `CJ1234567@api@…`, dans CJ > My CJ > Authorization > API). `CJ_API_EMAIL` n'est plus utilisée par l'API v2.0. Vérifier la connexion dans Administration > Fournisseurs > CJdropshipping > « Tester la connexion ». Le jeton CJ (180 jours) est stocké côté serveur dans la table `IntegrationToken`.
+  - **Synchronisation automatique** (prix d'achat et stocks des produits importés) : planification Vercel `cj-sync-produits` déclarée dans `vercel.json`, toutes les 6 h (heure de Paris), sans Redis ni secret. La fonction `src/app/api/schedules/cj-sync/route.ts` est privée (déclencheur `schedule/v1beta`). Suivi : Vercel > projet > **Schedules** (historique, « Run Schedule ») et Administration > Synchronisations. Lancement manuel : fiche fournisseur CJ > « Synchroniser maintenant ». Prérequis : fournisseur CJ activé et taux USD → EUR renseigné ; le prix de vente ne change que si la marge automatique est activée.
 - **BigBuy** : `BIGBUY_API_KEY`. ⚠️ Adaptateur encore à l'état de squelette (`src/integrations/suppliers/`) : il reste « non configuré ».
 
 ## Suivi de colis

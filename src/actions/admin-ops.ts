@@ -366,3 +366,16 @@ export const cjImportProductsAction = adminAction("product:write", async (user, 
   if (done.length === 0) throw new AppError(msg);
   return { message: msg, revalidate: [`/admin/fournisseurs/${supplierId}/catalogue-cj`, "/admin/produits"] };
 });
+
+export const cjSyncNowAction = adminAction("supplier:write", async (user, f) => {
+  const supplierId = str(f, "supplierId");
+  const { syncCjProducts } = await import("@/modules/suppliers/cj-sync");
+  // Lancement manuel : au plus 60 produits (≈ 1 min à 1 requête/seconde) ; la synchro planifiée fait le reste.
+  const r = await syncCjProducts({ limit: 60, budgetMs: 90_000, triggeredById: user.id });
+  if (r.status === "skipped") throw new AppError(`Synchronisation non lancée : ${r.reason}.`);
+  await audit({ actorId: user.id, action: "supplier.cj_sync", entityType: "Supplier", entityId: supplierId, changes: { products: r.products, errors: r.errors } });
+  return {
+    message: `${r.products} produit(s) CJ vérifié(s) · ${r.priceChanges} prix d'achat modifié(s) · ${r.errors} erreur(s)`,
+    revalidate: [`/admin/fournisseurs/${supplierId}`, "/admin/synchronisations", "/admin/produits"],
+  };
+});
