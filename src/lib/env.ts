@@ -75,7 +75,7 @@ export function integrationStatus() {
     storage: Boolean(e.S3_ENDPOINT && e.S3_ACCESS_KEY_ID && e.S3_SECRET_ACCESS_KEY && e.S3_BUCKET),
     redis: Boolean(e.REDIS_URL),
     bigbuy: Boolean(e.BIGBUY_API_KEY),
-    cjdropshipping: Boolean(e.CJ_API_EMAIL && e.CJ_API_KEY),
+    cjdropshipping: Boolean(e.CJ_API_KEY), // CJ n'exige plus l'e-mail depuis l'API v2.0
     track17: Boolean(e.TRACK17_API_KEY),
     aftership: Boolean(e.AFTERSHIP_API_KEY),
     apiV1: Boolean(e.API_V1_TOKEN),

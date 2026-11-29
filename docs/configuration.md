@@ -34,7 +34,8 @@ Redis géré (Upstash, Railway, Render…). `REDIS_URL=rediss://…`. Même vale
 
 - **Manuel** : toujours disponible. Les commandes payées apparaissent « à transmettre » ; vous passez la commande chez le fournisseur et saisissez sa référence.
 - **Import CSV** : Admin → Fournisseurs → fiche → Import CSV (`sku;titre;prix_achat;stock;disponibilite`).
-- **BigBuy / CJ Dropshipping** : clés `BIGBUY_API_KEY`, `CJ_API_EMAIL` + `CJ_API_KEY`. ⚠️ Les adaptateurs sont des squelettes : l'appel API doit être implémenté et testé avec votre compte (`src/integrations/suppliers/`), puis le drapeau `IMPLEMENTED` passé à `true`. D'ici là, ils restent « non configurés ».
+- **CJ Dropshipping** : `CJ_API_KEY` uniquement (format `CJ1234567@api@…`, dans CJ > My CJ > Authorization > API). `CJ_API_EMAIL` n'est plus utilisée par l'API v2.0. Vérifier la connexion dans Administration > Fournisseurs > CJdropshipping > « Tester la connexion ». Le jeton CJ (180 jours) est stocké côté serveur dans la table `IntegrationToken`.
+- **BigBuy** : `BIGBUY_API_KEY`. ⚠️ Adaptateur encore à l'état de squelette (`src/integrations/suppliers/`) : il reste « non configuré ».
 
 ## Suivi de colis
 

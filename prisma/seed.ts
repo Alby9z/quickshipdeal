@@ -86,6 +86,12 @@ async function main() {
     });
   }
 
+  // Fournisseur CJdropshipping (désactivé tant que l'administrateur ne l'a pas activé).
+  // La clé API reste dans les variables d'environnement, jamais en base.
+  if (!(await db.supplier.findFirst({ where: { type: "CJDROPSHIPPING", deletedAt: null } }))) {
+    await db.supplier.create({ data: { name: "CJdropshipping", type: "CJDROPSHIPPING", isEnabled: false, website: "https://cjdropshipping.com" } });
+  }
+
   const email = process.env.SEED_ADMIN_EMAIL?.trim();
   const password = process.env.SEED_ADMIN_PASSWORD?.trim();
   if (email && password) {

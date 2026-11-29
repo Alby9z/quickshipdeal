@@ -209,6 +209,7 @@ model Category {
   updatedAt   DateTime   @updatedAt
   products    ProductCategory[]
   primaryProducts Product[] @relation("PrimaryCategory")
+  supplierMaps    SupplierCategoryMap[]
 
   @@index([parentId])
 }
@@ -433,6 +434,7 @@ model Supplier {
 
   products          SupplierProduct[]
   syncs             SupplierSync[]
+  categoryMaps      SupplierCategoryMap[]
   catalogProducts   Product[]
   orderItems        OrderItem[]
 }
@@ -446,7 +448,8 @@ model SupplierProduct {
   variantId         String?
   variant           ProductVariant?    @relation(fields: [variantId], references: [id], onDelete: SetNull)
   externalSku       String
-  externalId        String?
+  externalId        String? // identifiant de la référence chez le fournisseur (CJ : vid de la variante)
+  externalProductId String? // identifiant du produit parent chez le fournisseur (CJ : pid)
   title             String?
   costPriceCents    Int?
   currency          String             @default("EUR")
@@ -460,6 +463,37 @@ model SupplierProduct {
 
   @@unique([supplierId, externalSku])
   @@index([productId])
+  @@index([supplierId, externalProductId])
+}
+
+/// Catégorie d'un fournisseur (ex. arbre CJ à 3 niveaux) et sa correspondance dans la boutique.
+model SupplierCategoryMap {
+  id               String    @id @default(cuid())
+  supplierId       String
+  supplier         Supplier  @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  externalId       String
+  name             String
+  level            Int // 1, 2 ou 3
+  parentExternalId String?
+  path             String // ex. « Pet Supplies › Dog Supplies › Dog Toys »
+  categoryId       String? // sous-catégorie boutique choisie par l'administrateur
+  category         Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([supplierId, externalId])
+  @@index([supplierId, parentExternalId])
+}
+
+/// Jetons d'accès aux API fournisseurs (jamais exposés au navigateur ni journalisés).
+model IntegrationToken {
+  provider              String    @id // ex. "cjdropshipping"
+  accessToken           String
+  accessTokenExpiresAt  DateTime
+  refreshToken          String?
+  refreshTokenExpiresAt DateTime?
+  accountId             String? // CJ : openId
+  updatedAt             DateTime  @updatedAt
 }
 
 enum SyncStatus {

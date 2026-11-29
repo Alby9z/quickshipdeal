@@ -10,6 +10,9 @@ import { adminSetOrderStatus } from "@/modules/orders/service";
 import { createShipment, addTrackingEvent } from "@/modules/shipping/service";
 import { requestRefund } from "@/modules/payments/refunds";
 import { markSupplierOrdered, runSupplierSync, placeSupplierOrders } from "@/modules/suppliers/service";
+import { testCjConnection, importCjCategories, saveCjCategoryMapping } from "@/modules/suppliers/cj";
+import { CjApiError } from "@/integrations/cj/client";
+import { formatDate } from "@/lib/utils";
 import { anonymizeUser, recomputeRating } from "@/modules/customers/service";
 import { sendEmail, retryEmail } from "@/modules/emails/service";
 import { enqueue } from "@/jobs/queues";
@@ -285,4 +288,47 @@ export const linkSupplierProductAction = adminAction("supplier:write", async (us
   if (product) await db.product.update({ where: { id: product.id }, data: { supplierId: sp.supplierId, supplierReference: sp.externalSku } });
   await audit({ actorId: user.id, action: "supplier_product.link", entityType: "SupplierProduct", entityId: id, changes: { productId: product?.id ?? null } });
   return { message: product ? `Lié à ${product.name}` : "Liaison retirée", revalidate: [`/admin/fournisseurs/${sp.supplierId}`] };
+});
+
+// ─────────── CJdropshipping ───────────
+function cjErrorMessage(e: unknown) {
+  if (e instanceof CjApiError) return e.code ? `CJ a refusé la demande (code ${e.code}) : ${e.message}` : `Échec de la connexion à CJ : ${e.message}`;
+  return (e as Error).message;
+}
+
+export const cjTestConnectionAction = adminAction("supplier:write", async (user, f) => {
+  const supplierId = str(f, "supplierId");
+  try {
+    const r = await testCjConnection();
+    await audit({ actorId: user.id, action: "supplier.cj_test", entityType: "Supplier", entityId: supplierId, changes: { ok: true } });
+    return {
+      message: `Connexion CJ réussie : compte ${r.accountId ?? "inconnu"}, ${r.categoryCount} catégories disponibles, jeton valable jusqu'au ${r.tokenExpiresAt ? formatDate(r.tokenExpiresAt) : "?"}.`,
+      revalidate: [`/admin/fournisseurs/${supplierId}`],
+    };
+  } catch (e) {
+    await audit({ actorId: user.id, action: "supplier.cj_test", entityType: "Supplier", entityId: supplierId, changes: { ok: false } });
+    throw new AppError(cjErrorMessage(e));
+  }
+});
+
+export const cjImportCategoriesAction = adminAction("supplier:write", async (user, f) => {
+  const supplierId = str(f, "supplierId");
+  try {
+    const r = await importCjCategories(supplierId);
+    await audit({ actorId: user.id, action: "supplier.cj_categories_import", entityType: "Supplier", entityId: supplierId, changes: r });
+    return { message: `${r.total} catégories CJ importées (dont ${r.leaves} de 3e niveau).`, revalidate: [`/admin/fournisseurs/${supplierId}/categories-cj`] };
+  } catch (e) {
+    throw new AppError(cjErrorMessage(e));
+  }
+});
+
+export const cjSaveCategoryMappingAction = adminAction("supplier:write", async (user, f) => {
+  const supplierId = str(f, "supplierId");
+  const entries: { mapId: string; categoryId: string | null }[] = [];
+  for (const [k, v] of f.entries()) {
+    if (k.startsWith("map_") && typeof v === "string") entries.push({ mapId: k.slice(4), categoryId: v || null });
+  }
+  const n = await saveCjCategoryMapping(supplierId, entries);
+  await audit({ actorId: user.id, action: "supplier.cj_categories_mapping", entityType: "Supplier", entityId: supplierId, changes: { count: n } });
+  return { message: "Correspondances enregistrées", revalidate: [`/admin/fournisseurs/${supplierId}/categories-cj`] };
 });

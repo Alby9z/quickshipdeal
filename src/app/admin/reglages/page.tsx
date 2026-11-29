@@ -22,7 +22,7 @@ const INTEGRATIONS: [string, keyof ReturnType<typeof integrationStatus>, string]
   ["Resend (e-mails)", "resend", "RESEND_API_KEY, EMAIL_FROM, RESEND_WEBHOOK_SECRET"],
   ["Stockage R2 / S3", "storage", "S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET, S3_PUBLIC_URL"],
   ["Redis (worker, files d'attente)", "redis", "REDIS_URL"],
-  ["BigBuy", "bigbuy", "BIGBUY_API_KEY"], ["CJ Dropshipping", "cjdropshipping", "CJ_API_EMAIL, CJ_API_KEY"],
+  ["BigBuy", "bigbuy", "BIGBUY_API_KEY"], ["CJ Dropshipping", "cjdropshipping", "CJ_API_KEY"],
   ["17TRACK", "track17", "TRACK17_API_KEY"], ["AfterShip", "aftership", "AFTERSHIP_API_KEY"],
   ["API REST v1", "apiV1", "API_V1_TOKEN"], ["Sentry", "sentry", "SENTRY_DSN"],
 ];
