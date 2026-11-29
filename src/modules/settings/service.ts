@@ -51,7 +51,14 @@ export const storeSchema = z.object({
 });
 export type StoreSettings = z.infer<typeof storeSchema>;
 
-const schemas = { business: businessSchema, tax: taxSchema, store: storeSchema } as const;
+/** Réglages CJdropshipping. Le taux USD → EUR est saisi par l'administrateur : aucun taux n'est inventé. */
+export const cjSchema = z.object({
+  usdToEurRate: z.number().positive().max(10).nullable().default(null),
+  rateUpdatedAt: z.string().nullable().default(null),
+});
+export type CjSettings = z.infer<typeof cjSchema>;
+
+const schemas = { business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema } as const;
 type Key = keyof typeof schemas;
 type Value<K extends Key> = z.infer<(typeof schemas)[K]>;
 

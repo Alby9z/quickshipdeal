@@ -73,7 +73,10 @@ export default async function SupplierDetail({ params, searchParams }: { params:
               {canWrite && status !== "not_configured" && (
                 <AdminForm action={cjTestConnectionAction} submit="Tester la connexion"><input type="hidden" name="supplierId" value={s.id} /></AdminForm>
               )}
-              <Link href={`/admin/fournisseurs/${s.id}/categories-cj`} className="mt-4 block text-sm font-semibold text-electric-600">
+              <Link href={`/admin/fournisseurs/${s.id}/catalogue-cj`} className="mt-4 block text-sm font-semibold text-electric-600">
+                Rechercher et importer des produits CJ →
+              </Link>
+              <Link href={`/admin/fournisseurs/${s.id}/categories-cj`} className="mt-2 block text-sm font-semibold text-electric-600">
                 Catégories CJ : {cjMapped} / {cjCats} reliées à la boutique →
               </Link>
             </Panel>
