@@ -376,7 +376,7 @@ export default async function Categories() {
         </section>
 
         <div className="xl:sticky xl:top-4">
-          <Panel title="Créer une catégorie">
+          <Panel title="Nouvelle catégorie">
             <p className="mb-4 text-sm text-muted">
               Crée un nouvel univers principal ou rattache-le à une catégorie
               existante pour créer un sous-menu.
