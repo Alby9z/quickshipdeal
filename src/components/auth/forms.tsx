@@ -14,7 +14,7 @@ function safeNext(n: string | null) {
   return n && n.startsWith("/") && !n.startsWith("//") ? n : null;
 }
 
-export function SignInForm() {
+export function SignInForm({ emailReady = true }: { emailReady?: boolean }) {
   const router = useRouter();
   const sp = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +50,9 @@ export function SignInForm() {
       {error && <Alert tone="error">{error}</Alert>}
       {needsVerify && (
         <Alert tone="warning" title="Adresse e-mail non vérifiée">
-          Un e-mail de vérification vient d&apos;être renvoyé à {needsVerify}. Cliquez sur le lien reçu puis reconnectez-vous.
+          {emailReady
+            ? <>Un e-mail de vérification vient d&apos;être renvoyé à {needsVerify}. Cliquez sur le lien reçu puis reconnectez-vous.</>
+            : <>L&apos;envoi des e-mails n&apos;est pas encore activé sur la boutique : l&apos;adresse {needsVerify} ne peut pas encore être confirmée. Réessayez un peu plus tard.</>}
         </Alert>
       )}
       <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="animate-spin" />}Se connecter</Button>
@@ -59,10 +61,17 @@ export function SignInForm() {
   );
 }
 
-export function SignUpForm() {
+export function SignUpForm({ emailReady = true }: { emailReady?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Sans service d'e-mail, le lien de confirmation ne peut pas partir : on ne l'annonce pas comme envoyé.
+  if (!emailReady)
+    return (
+      <Alert tone="warning" title="Inscriptions bientôt ouvertes">
+        L&apos;envoi des e-mails de confirmation n&apos;est pas encore activé : la création de compte est momentanément indisponible.
+      </Alert>
+    );
   if (done) return <Alert tone="success" title="Vérifiez votre boîte mail">Un lien de confirmation a été envoyé à {done}. Il est valable 24 heures.</Alert>;
   return (
     <form
