@@ -7,7 +7,7 @@ import { AdminForm } from "@/components/admin/action-form";
 import { SupplierFields } from "@/components/admin/supplier-fields";
 import { Input, Select } from "@/components/ui/form";
 import { Alert } from "@/components/ui/misc";
-import { saveSupplierAction, supplierSyncAction, supplierCsvImportAction, linkSupplierProductAction, cjTestConnectionAction } from "@/actions/admin-ops";
+import { saveSupplierAction, supplierSyncAction, supplierCsvImportAction, linkSupplierProductAction, cjTestConnectionAction, cjSyncNowAction } from "@/actions/admin-ops";
 import { cjTokenInfo } from "@/integrations/cj/client";
 import { adapterStatus } from "@/modules/suppliers/service";
 import { formatEuros } from "@/lib/money";
@@ -73,6 +73,10 @@ export default async function SupplierDetail({ params, searchParams }: { params:
               {canWrite && status !== "not_configured" && (
                 <AdminForm action={cjTestConnectionAction} submit="Tester la connexion"><input type="hidden" name="supplierId" value={s.id} /></AdminForm>
               )}
+              <p className="mt-4 text-sm text-muted">Prix d&apos;achat et stocks des produits importés : mis à jour automatiquement toutes les 6 heures (production).</p>
+              {canWrite && status !== "not_configured" && (
+                <AdminForm action={cjSyncNowAction} submit="Synchroniser maintenant"><input type="hidden" name="supplierId" value={s.id} /></AdminForm>
+              )}
               <Link href={`/admin/fournisseurs/${s.id}/catalogue-cj`} className="mt-4 block text-sm font-semibold text-electric-600">
                 Rechercher et importer des produits CJ →
               </Link>
@@ -87,7 +91,7 @@ export default async function SupplierDetail({ params, searchParams }: { params:
               <AdminForm action={supplierCsvImportAction} submit="Importer"><input type="hidden" name="supplierId" value={s.id} /><input type="file" name="file" accept=".csv,text/csv" required className="text-sm" /></AdminForm>
             </Panel>
           )}
-          {canWrite && (
+          {canWrite && !isCj && (
             <Panel title="Synchronisation API">
               <AdminForm action={supplierSyncAction} submit="Lancer">
                 <input type="hidden" name="supplierId" value={s.id} />
