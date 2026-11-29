@@ -175,6 +175,7 @@ export const getNavCategories = cache(async () =>
   db.category.findMany({
     where: { isVisible: true, parentId: null },
     orderBy: { position: "asc" },
-    select: { id: true, name: true, slug: true, children: { where: { isVisible: true }, orderBy: { position: "asc" }, select: { name: true, slug: true } } },
+    select: { id: true, name: true, slug: true, children: { where: { isVisible: true }, orderBy: { position: "asc" }, select: { id: true, name: true, slug: true } } },
   }),
 );
+export type NavCategory = Awaited<ReturnType<typeof getNavCategories>>[number];
