@@ -44,4 +44,4 @@ Vercel lance `npm run vercel-build` (`scripts/vercel-build.sh`) :
 - en production uniquement : `prisma migrate deploy`, puis le seed (idempotent, aucune donnée commerciale) ;
 - les déploiements de prévisualisation ne touchent pas à la base.
 
-Le seed crée l'administrateur si `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` sont définis. Il ne change jamais le mot de passe d'un compte existant : supprimez `SEED_ADMIN_PASSWORD` de Vercel après la première connexion.
+Le seed crée l'administrateur si `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` sont définis. Si un compte existe déjà avec cette adresse (inscription faite sur le site), `SEED_ADMIN_EMAIL` seul suffit : le compte devient super-administrateur et son adresse est marquée vérifiée. Le seed ne change jamais le mot de passe d'un compte existant : supprimez `SEED_ADMIN_PASSWORD` de Vercel après la première connexion.

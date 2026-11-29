@@ -103,11 +103,14 @@ async function main() {
     }
   }
 
-  const email = process.env.SEED_ADMIN_EMAIL?.trim();
+  // Administrateur : SEED_ADMIN_EMAIL suffit si le compte existe déjà (inscription faite sur le site) :
+  // il reçoit le rôle SUPER_ADMIN et son adresse est marquée vérifiée (l'exploitant contrôle cette variable).
+  // Le mot de passe d'un compte existant n'est jamais modifié. SEED_ADMIN_PASSWORD ne sert qu'à créer un compte neuf.
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD?.trim();
-  if (email && password) {
+  const existing = email ? await db.user.findUnique({ where: { email } }) : null;
+  if (email && (existing || password)) {
     const superAdmin = await db.role.findUniqueOrThrow({ where: { key: "SUPER_ADMIN" } });
-    const existing = await db.user.findUnique({ where: { email } });
     const user =
       existing ??
       (await db.user.create({
@@ -118,18 +121,21 @@ async function main() {
           profile: { create: {} },
         },
       }));
+    if (existing && !existing.emailVerified) await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
     // Better Auth exige accountId = id de l'utilisateur pour le compte "credential".
     const credential = await db.account.findFirst({ where: { userId: user.id, providerId: "credential" } });
-    if (!credential) await db.account.create({ data: { userId: user.id, providerId: "credential", accountId: user.id, password: await hashPassword(password) } });
-    else if (credential.accountId !== user.id) await db.account.update({ where: { id: credential.id }, data: { accountId: user.id } });
+    if (!credential && password) await db.account.create({ data: { userId: user.id, providerId: "credential", accountId: user.id, password: await hashPassword(password) } });
+    else if (credential && credential.accountId !== user.id) await db.account.update({ where: { id: credential.id }, data: { accountId: user.id } });
     await db.userRole.upsert({
       where: { userId_roleId: { userId: user.id, roleId: superAdmin.id } },
       create: { userId: user.id, roleId: superAdmin.id },
       update: {},
     });
     console.log(`Administrateur prêt : ${email}`);
+  } else if (email) {
+    console.log("SEED_ADMIN_EMAIL : aucun compte avec cette adresse et SEED_ADMIN_PASSWORD absent, aucun administrateur créé.");
   } else {
-    console.log("SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD absents : aucun administrateur créé.");
+    console.log("SEED_ADMIN_EMAIL absent : aucun administrateur créé.");
   }
   console.log("Seed terminé (aucune donnée commerciale fictive créée).");
 }
