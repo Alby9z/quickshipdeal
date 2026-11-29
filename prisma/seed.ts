@@ -10,6 +10,7 @@ import { hashPassword } from "better-auth/crypto";
 import { PERMISSIONS, ROLES } from "../src/modules/auth/permissions";
 import { EMAIL_TYPE_LABELS } from "../src/modules/emails/templates";
 import { SEED_PAGES } from "./seed-data/pages";
+import { SEED_CATEGORIES } from "./seed-data/categories";
 
 const db = new PrismaClient();
 
@@ -84,6 +85,22 @@ async function main() {
       update: {},
       create: { key: page.key, title: page.title, slug: page.slug, content: page.content, status: "DRAFT", needsLegalReview: page.legal },
     });
+  }
+
+  // Arborescence de la boutique : création des catégories manquantes uniquement.
+  for (const [i, top] of SEED_CATEGORIES.entries()) {
+    const parent = await db.category.upsert({
+      where: { slug: top.slug },
+      update: {},
+      create: { name: top.name, slug: top.slug, description: top.description, position: i },
+    });
+    for (const [j, child] of top.children.entries()) {
+      await db.category.upsert({
+        where: { slug: child.slug },
+        update: {},
+        create: { name: child.name, slug: child.slug, parentId: parent.id, position: j },
+      });
+    }
   }
 
   const email = process.env.SEED_ADMIN_EMAIL?.trim();

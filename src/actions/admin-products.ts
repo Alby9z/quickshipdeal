@@ -43,6 +43,13 @@ export const saveCategoryAction = adminAction("category:write", async (user, f) 
   const slug = slugify(str(f, "slug") || name);
   const parentId = str(f, "parentId") || null;
   if (id && parentId === id) throw new AppError("Une catégorie ne peut pas être sa propre parente.");
+  if (id && parentId) {
+    // Refuse une boucle : la nouvelle parente ne doit pas être une descendante de la catégorie.
+    for (let cur: string | null = parentId, guard = 0; cur && guard < 50; guard++) {
+      if (cur === id) throw new AppError("Cette catégorie parente est une de ses sous-catégories.");
+      cur = (await db.category.findUnique({ where: { id: cur }, select: { parentId: true } }))?.parentId ?? null;
+    }
+  }
   const data = { name, slug, description: str(f, "description") || null, parentId, position: Number(str(f, "position") || 0), isVisible: f.get("isVisible") === "on", imageUrl: str(f, "imageUrl") || null };
   const clash = await db.category.findFirst({ where: { slug, NOT: id ? { id } : undefined } });
   if (clash) throw new AppError("Slug déjà utilisé");
