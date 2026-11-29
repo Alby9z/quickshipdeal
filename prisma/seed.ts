@@ -10,6 +10,7 @@ import { hashPassword } from "better-auth/crypto";
 import { PERMISSIONS, ROLES } from "../src/modules/auth/permissions";
 import { EMAIL_TYPE_LABELS } from "../src/modules/emails/templates";
 import { SEED_PAGES } from "./seed-data/pages";
+import { SEED_CATEGORIES } from "./seed-data/categories";
 
 const db = new PrismaClient();
 
@@ -86,10 +87,20 @@ async function main() {
     });
   }
 
-  // Fournisseur CJdropshipping (désactivé tant que l'administrateur ne l'a pas activé).
-  // La clé API reste dans les variables d'environnement, jamais en base.
-  if (!(await db.supplier.findFirst({ where: { type: "CJDROPSHIPPING", deletedAt: null } }))) {
-    await db.supplier.create({ data: { name: "CJdropshipping", type: "CJDROPSHIPPING", isEnabled: false, website: "https://cjdropshipping.com" } });
+  // Arborescence de la boutique : création des catégories manquantes uniquement.
+  for (const [i, top] of SEED_CATEGORIES.entries()) {
+    const parent = await db.category.upsert({
+      where: { slug: top.slug },
+      update: {},
+      create: { name: top.name, slug: top.slug, description: top.description, position: i },
+    });
+    for (const [j, child] of top.children.entries()) {
+      await db.category.upsert({
+        where: { slug: child.slug },
+        update: {},
+        create: { name: child.name, slug: child.slug, parentId: parent.id, position: j },
+      });
+    }
   }
 
   const email = process.env.SEED_ADMIN_EMAIL?.trim();
