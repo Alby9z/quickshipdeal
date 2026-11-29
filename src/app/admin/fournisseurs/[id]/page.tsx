@@ -7,7 +7,8 @@ import { AdminForm } from "@/components/admin/action-form";
 import { SupplierFields } from "@/components/admin/supplier-fields";
 import { Input, Select } from "@/components/ui/form";
 import { Alert } from "@/components/ui/misc";
-import { saveSupplierAction, supplierSyncAction, supplierCsvImportAction, linkSupplierProductAction } from "@/actions/admin-ops";
+import { saveSupplierAction, supplierSyncAction, supplierCsvImportAction, linkSupplierProductAction, cjTestConnectionAction } from "@/actions/admin-ops";
+import { cjTokenInfo } from "@/integrations/cj/client";
 import { adapterStatus } from "@/modules/suppliers/service";
 import { formatEuros } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
@@ -28,6 +29,14 @@ export default async function SupplierDetail({ params, searchParams }: { params:
   ]);
   const canWrite = hasPermission(user, "supplier:write");
   const status = adapterStatus(s.type);
+  const isCj = s.type === "CJDROPSHIPPING";
+  const [cjToken, cjMapped, cjCats] = isCj
+    ? await Promise.all([
+        cjTokenInfo(),
+        db.supplierCategoryMap.count({ where: { supplierId: id, categoryId: { not: null } } }),
+        db.supplierCategoryMap.count({ where: { supplierId: id } }),
+      ])
+    : [null, 0, 0];
   return (
     <>
       <AdminTitle title={s.name} actions={<Link href="/admin/fournisseurs" className="text-sm text-muted">← Fournisseurs</Link>} />
@@ -52,6 +61,23 @@ export default async function SupplierDetail({ params, searchParams }: { params:
           </Panel>
         </div>
         <div className="space-y-6">
+          {isCj && (
+            <Panel title="Connexion CJdropshipping">
+              <p className="mb-3 text-sm text-muted">
+                {status === "not_configured"
+                  ? "CJ_API_KEY absente : renseignez la clé API CJ (format CJ1234567@api@…) dans les variables d'environnement Vercel."
+                  : cjToken
+                    ? `Dernière connexion réussie le ${formatDate(cjToken.updatedAt, true)} (compte ${cjToken.accountId ?? "?"}).`
+                    : "Clé API présente, connexion jamais vérifiée."}
+              </p>
+              {canWrite && status !== "not_configured" && (
+                <AdminForm action={cjTestConnectionAction} submit="Tester la connexion"><input type="hidden" name="supplierId" value={s.id} /></AdminForm>
+              )}
+              <Link href={`/admin/fournisseurs/${s.id}/categories-cj`} className="mt-4 block text-sm font-semibold text-electric-600">
+                Catégories CJ : {cjMapped} / {cjCats} reliées à la boutique →
+              </Link>
+            </Panel>
+          )}
           {canWrite && (
             <Panel title="Import CSV">
               <p className="mb-3 text-xs text-muted">En-tête attendu : <code>sku;titre;prix_achat;stock;disponibilite</code>. Prix d&apos;achat HT en euros. Les prix de vente ne sont modifiés que si la marge automatique est activée ; sinon une alerte est créée.</p>

@@ -3,7 +3,7 @@ import { env } from "@/lib/env";
 import { type SupplierAdapter } from "./adapter";
 
 /** Passe à true uniquement quand l'intégration a été implémentée ET testée avec de vrais accès. */
-const IMPLEMENTED: Record<string, boolean> = { BIGBUY: false, CJDROPSHIPPING: false };
+const IMPLEMENTED: Record<string, boolean> = { BIGBUY: false, CJDROPSHIPPING: true };
 
 const none = { catalog: false, prices: false, stock: false, orders: false, orderStatus: false };
 
@@ -28,15 +28,16 @@ const bigbuy: SupplierAdapter = {
 };
 
 /**
- * CJdropshipping — squelette d'intégration. NON OPÉRATIONNEL tant que :
- * 1) un compte CJ avec accès API est ouvert, 2) CJ_API_EMAIL / CJ_API_KEY sont renseignés,
- * 3) les appels sont implémentés et testés avec ces accès.
+ * CJdropshipping — API v2.0 (voir src/integrations/cj).
+ * Configuré dès que CJ_API_KEY est renseignée ; la connexion réelle est vérifiée
+ * par le bouton « Tester la connexion » de la fiche fournisseur.
+ * Import produits, synchronisation et transmission des commandes : étapes suivantes.
  */
 const cj: SupplierAdapter = {
   key: "CJDROPSHIPPING",
   label: "CJdropshipping",
   configured: () => IMPLEMENTED.CJDROPSHIPPING === true && Boolean(env().CJ_API_KEY),
-  capabilities: () => none,
+  capabilities: () => ({ ...none, categories: true }),
 };
 
 const other: SupplierAdapter = { key: "OTHER_API", label: "Autre API", configured: () => false, capabilities: () => none };

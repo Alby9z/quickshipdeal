@@ -19,7 +19,7 @@ export type SupplierOrderRequest = {
   lines: { externalSku: string; quantity: number }[];
 };
 
-export type AdapterCapabilities = { catalog: boolean; prices: boolean; stock: boolean; orders: boolean; orderStatus: boolean };
+export type AdapterCapabilities = { catalog: boolean; prices: boolean; stock: boolean; orders: boolean; orderStatus: boolean; categories?: boolean };
 
 /**
  * Contrat commun à tous les fournisseurs. Chaque intégration réelle implémente
