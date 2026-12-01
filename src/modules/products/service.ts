@@ -116,3 +116,38 @@ export async function archiveProduct(id: string, actorId: string) {
     await audit({ actorId, action: "product.archive", entityType: "Product", entityId: id }, tx);
   });
 }
+
+export type BulkProductOp = "publish" | "unpublish" | "feature" | "unfeature";
+
+/**
+ * Actions groupées de l'admin. La publication est contrôlée produit par produit :
+ * prix valide, au moins une photo, une catégorie, et pas « arrêté » chez le fournisseur.
+ * Les produits qui ne passent pas restent en brouillon, avec la raison.
+ */
+export async function bulkUpdateProducts(ids: string[], op: BulkProductOp, actorId: string) {
+  const products = await db.product.findMany({ where: { id: { in: ids.slice(0, 200) }, deletedAt: null }, include: { images: { select: { id: true }, take: 1 } } });
+  const done: string[] = [];
+  const refused: { name: string; reason: string }[] = [];
+  for (const p of products) {
+    if (op === "publish") {
+      const reasons = [
+        ...validatePricing(p).errors,
+        ...(p.images.length === 0 ? ["aucune photo"] : []),
+        ...(p.primaryCategoryId ? [] : ["aucune catégorie"]),
+        ...(p.availability === "DISCONTINUED" ? ["arrêté chez le fournisseur"] : []),
+      ];
+      if (reasons.length) {
+        refused.push({ name: p.name, reason: reasons.join(", ") });
+        continue;
+      }
+      if (p.status !== "PUBLISHED") await db.product.update({ where: { id: p.id }, data: { status: "PUBLISHED", publishedAt: p.publishedAt ?? new Date() } });
+    } else if (op === "unpublish") {
+      if (p.status === "PUBLISHED") await db.product.update({ where: { id: p.id }, data: { status: "DRAFT" } });
+    } else {
+      await db.product.update({ where: { id: p.id }, data: { isFeatured: op === "feature" } });
+    }
+    done.push(p.id);
+  }
+  await audit({ actorId, action: `product.bulk_${op}`, entityType: "Product", changes: { ids: done, refused } });
+  return { done: done.length, refused };
+}
