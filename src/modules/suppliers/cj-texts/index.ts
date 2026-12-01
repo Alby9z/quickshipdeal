@@ -16,7 +16,8 @@ import { B004 } from "./b004";
 import { B005 } from "./b005";
 import { B006 } from "./b006";
 import { B007 } from "./b007";
+import { B008 } from "./b008";
 
-const modules: Record<string, CjText>[] = [B001, B002, B003, B004, B005, B006, B007];
+const modules: Record<string, CjText>[] = [B001, B002, B003, B004, B005, B006, B007, B008];
 
 export const CJ_TEXTS: Record<string, CjText> = Object.assign({}, ...modules);
