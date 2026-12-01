@@ -49,7 +49,7 @@ export const DEFAULT_CJ_KEYWORDS: Record<string, string[]> = {
   "mode-ceintures-et-petite-maroquinerie": ["leather belt", "card holder", "leather wallet", "key holder leather", "coin purse"],
   "quotidien-accessoires-auto": ["car phone holder", "car organizer", "car seat gap filler", "car trash can", "car sunshade", "car cleaning"],
   "quotidien-voyage": ["travel pillow", "luggage tag", "packing cubes", "toiletry bag", "passport holder"],
-  "quotidien-bureau-et-papeterie": ["notebook", "desk organizer", "pen set", "sticky notes", "planner", "bookmark"],
+  "quotidien-bureau-et-papeterie": ["journal notebook", "spiral notebook", "desk organizer", "pen set", "sticky notes", "planner", "bookmark"],
   "quotidien-objets-pratiques": ["keychain gadget", "pill box", "reusable bag", "lunch bag", "water bottle insulated", "multifunction tool card"],
   "quotidien-parapluies-et-protection": ["umbrella", "rain poncho", "windproof umbrella", "rain cover backpack", "umbrella automatic"],
   "quotidien-securite": ["personal alarm", "combination lock", "rfid wallet", "door stopper alarm", "anti theft bag", "safe box"],
