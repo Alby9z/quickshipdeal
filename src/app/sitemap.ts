@@ -13,17 +13,20 @@ const PAGE_PATHS: Record<string, string> = { about: "/a-propos", faq: "/faq", sh
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl();
   const [products, categories, posts, pages] = await Promise.all([
-    db.product.findMany({ where: { ...publicProductWhere(), OR: [{ seo: null }, { seo: { noIndex: false } }] }, select: { slug: true, updatedAt: true } }),
+    // AND explicite : un « OR » ajouté par décomposition écraserait celui de publicProductWhere (date de publication).
+    db.product.findMany({ where: { AND: [publicProductWhere(), { OR: [{ seo: null }, { seo: { noIndex: false } }] }] }, select: { slug: true, updatedAt: true } }),
     db.category.findMany({ where: { isVisible: true }, select: { slug: true, updatedAt: true } }),
     db.blogPost.findMany({ where: publicPostWhere(), select: { slug: true, updatedAt: true } }),
     db.page.findMany({ where: { status: "PUBLISHED" }, select: { key: true, updatedAt: true } }),
   ]);
+  const blogCategories = await db.blogCategory.findMany({ where: { posts: { some: publicPostWhere() } }, select: { slug: true } });
   const statics = ["", "/boutique", "/categories", "/nouveautes", "/meilleures-ventes", "/selection", "/promotions", "/livraison", "/retours", "/contact", "/blog", "/mentions-legales", "/suivi-commande"];
   return [
     ...statics.map((p) => ({ url: `${base}${p}`, changeFrequency: "daily" as const, priority: p === "" ? 1 : 0.6 })),
     ...categories.map((c) => ({ url: `${base}/categorie/${c.slug}`, lastModified: c.updatedAt, priority: 0.7 })),
     ...products.map((p) => ({ url: `${base}/produit/${p.slug}`, lastModified: p.updatedAt, priority: 0.8 })),
     ...posts.map((p) => ({ url: `${base}/blog/${p.slug}`, lastModified: p.updatedAt, priority: 0.5 })),
+    ...blogCategories.map((c) => ({ url: `${base}/blog/categorie/${c.slug}`, priority: 0.4 })),
     ...pages.filter((p) => PAGE_PATHS[p.key]).map((p) => ({ url: `${base}${PAGE_PATHS[p.key]}`, lastModified: p.updatedAt, priority: 0.3 })),
   ];
 }
