@@ -54,7 +54,7 @@ export const DEFAULT_CJ_KEYWORDS: Record<string, string[]> = {
   "quotidien-parapluies-et-protection": ["umbrella", "rain poncho", "windproof umbrella", "rain cover backpack", "umbrella automatic"],
   "quotidien-securite": ["personal alarm", "luggage lock tsa", "rfid wallet", "bike lock", "door stopper alarm", "anti theft bag", "safe box"],
   "bricolage-outillage-a-main": ["screwdriver set", "tool kit", "multi tool", "pliers", "wrench set", "utility knife"],
-  "bricolage-mesure-et-precision": ["tape measure", "torpedo level", "digital caliper", "laser distance meter", "spirit level", "angle finder"],
-  "bricolage-lampes-torches": ["flashlight", "headlamp", "work light", "rechargeable torch", "magnetic work light"],
-  "bricolage-organisation-atelier": ["tool organizer", "tool bag", "screw organizer box", "pegboard hooks", "tool roll"],
+  "bricolage-mesure-et-precision": ["tape measure", "carpenter square", "digital caliper", "laser distance meter", "spirit level", "angle finder"],
+  "bricolage-lampes-torches": ["flashlight", "led headlamp rechargeable", "work light", "rechargeable torch", "magnetic work light"],
+  "bricolage-organisation-atelier": ["tool organizer", "tool bag", "screw organizer box", "pegboard hooks", "drawer organizer tray"],
 };
