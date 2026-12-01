@@ -12,6 +12,7 @@ import { formatDate } from "@/lib/utils";
 import { getSetting } from "@/modules/settings/service";
 import { Badge } from "@/components/ui/misc";
 import { AVAILABILITY_LABELS, ProductGrid } from "@/components/shop/product-card";
+import { frenchOptionName, frenchOptionValue } from "@/modules/suppliers/variant-labels";
 import { ProductPurchase } from "@/components/shop/product-purchase";
 import { Markdown } from "@/components/shop/markdown";
 import { TrackView } from "@/components/shop/recently-viewed";
@@ -46,6 +47,18 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const inWishlist = user ? Boolean(await db.wishlistItem.findFirst({ where: { productId: p.id, wishlist: { userId: user.id } } })) : false;
   const avail = AVAILABILITY_LABELS[p.availability];
   const purchasable = p.availability !== "OUT_OF_STOCK" && p.availability !== "DISCONTINUED";
+  // Options réellement proposées (variantes vendables) : « Couleur : Bleu, Rose ».
+  const optionValues = new Map<string, Set<string>>();
+  for (const v of p.variants) {
+    if (v.availability === "DISCONTINUED" || !v.options || typeof v.options !== "object" || Array.isArray(v.options)) continue;
+    for (const [k, val] of Object.entries(v.options as Record<string, unknown>)) {
+      if (typeof val !== "string" || !val.trim()) continue;
+      const name = frenchOptionName(k);
+      if (!optionValues.has(name)) optionValues.set(name, new Set());
+      optionValues.get(name)!.add(frenchOptionValue(val));
+    }
+  }
+  const COUNTRY: Record<string, string> = { CN: "Chine", FR: "France", DE: "Allemagne", ES: "Espagne", IT: "Italie", PL: "Pologne", CZ: "Tchéquie", GB: "Royaume-Uni", US: "États-Unis" };
   const lead = p.leadTimeMinDays != null ? `${p.leadTimeMinDays}${p.leadTimeMaxDays && p.leadTimeMaxDays !== p.leadTimeMinDays ? `–${p.leadTimeMaxDays}` : ""} jours ouvrés` : null;
 
   const crumbs = [
@@ -170,8 +183,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               ["Marque", p.brand],
               ["Poids", p.weightGrams ? `${(p.weightGrams / 1000).toLocaleString("fr-FR")} kg` : null],
               ["Dimensions", p.lengthMm && p.widthMm && p.heightMm ? `${p.lengthMm / 10} × ${p.widthMm / 10} × ${p.heightMm / 10} cm` : null],
-              ["Pays d'origine", p.originCountry],
-              ["Expédié depuis", p.supplier?.shipsFromCountry],
+              ...[...optionValues].slice(0, 4).map(([k, vals]) => [k, [...vals].slice(0, 12).join(", ")] as [string, string]),
+              ["Disponibilité", avail.label],
+              ["Délai de livraison estimé", lead],
+              ["Pays d'origine", p.originCountry ? (COUNTRY[p.originCountry] ?? p.originCountry) : null],
+              ["Expédié depuis", p.supplier?.shipsFromCountry ? (COUNTRY[p.supplier.shipsFromCountry] ?? p.supplier.shipsFromCountry) : null],
               ["Responsable UE", p.euResponsiblePerson],
             ]
               .filter(([, v]) => v)

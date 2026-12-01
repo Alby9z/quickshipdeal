@@ -14,7 +14,13 @@ import {
   deleteCategoryAction,
 } from "@/actions/admin-products";
 
+import { saveCategoryKeywordsAction, saveCatalogSettingsAction, enrichFromCjAction, refreshCategoryImagesAction } from "@/actions/admin-catalog";
+import { getSetting } from "@/modules/settings/service";
+import { DEFAULT_CJ_KEYWORDS } from "@/modules/suppliers/cj-keywords";
+
 export const metadata = { title: "Gestion des catégories" };
+// La recherche CJ lancée depuis cette page continue en arrière-plan (jusqu'à 4 minutes).
+export const maxDuration = 300;
 
 type Cat = {
   id: string;
@@ -202,6 +208,10 @@ export default async function Categories() {
     },
   });
 
+  const catalog = await getSetting("catalog");
+  const published = await db.product.groupBy({ by: ["primaryCategoryId"], where: { status: "PUBLISHED", deletedAt: null }, _count: true });
+  const publishedBy = new Map(published.map((r) => [r.primaryCategoryId, r._count]));
+
   const roots = all.filter((category) => !category.parentId);
 
   const childrenOf = (id: string) =>
@@ -231,9 +241,14 @@ export default async function Categories() {
         <details className="group overflow-hidden rounded-xl border border-line bg-white shadow-sm">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 transition hover:bg-gray-50">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-sm font-semibold">
-                {depth === 0 ? "▦" : "↳"}
-              </span>
+              {c.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={c.imageUrl} alt="" className="size-9 shrink-0 rounded-lg border border-line object-cover" loading="lazy" />
+              ) : (
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-sm font-semibold">
+                  {depth === 0 ? "▦" : "↳"}
+                </span>
+              )}
 
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -249,7 +264,7 @@ export default async function Categories() {
                 </div>
 
                 <p className="mt-1 truncate text-xs text-muted">
-                  /{c.slug} · {c._count.primaryProducts} produit(s)
+                  /{c.slug} · {c._count.primaryProducts} produit(s), dont {publishedBy.get(c.id) ?? 0} en ligne
                   {children.length > 0 &&
                     ` · ${children.length} sous-catégorie(s)`}
                 </p>
@@ -277,6 +292,24 @@ export default async function Categories() {
             >
               <CategoryFields c={c} all={all} />
             </AdminForm>
+
+            {depth > 0 && (
+              <div className="space-y-3 border-t border-line pt-3">
+                <h3 className="text-sm font-semibold">Produits CJ pour cette sous-catégorie</h3>
+                <AdminForm action={saveCategoryKeywordsAction} submit="Enregistrer les mots-clés" variant="outline">
+                  <input type="hidden" name="slug" value={c.slug} />
+                  <Field label="Mots-clés de recherche CJ (en anglais, séparés par des virgules)" hint={`Vide = mots-clés proposés : ${(DEFAULT_CJ_KEYWORDS[c.slug] ?? []).join(", ") || "aucun"}`}>
+                    <Textarea name="keywords" rows={2} defaultValue={(catalog.cjKeywords[c.slug] ?? []).join(", ")} />
+                  </Field>
+                </AdminForm>
+                <AdminForm action={enrichFromCjAction} submit="Rechercher des produits chez CJ">
+                  <input type="hidden" name="slug" value={c.slug} />
+                  <p className="text-xs text-muted">
+                    Objectif : {catalog.targetPerCategory} produits. Les produits retenus (stock, photos, marge positive transport compris) arrivent en brouillon, à relire avant publication. Aucune commande n&apos;est passée chez CJ.
+                  </p>
+                </AdminForm>
+              </div>
+            )}
 
             <div className="border-t border-line pt-3">
               <AdminForm
@@ -312,6 +345,33 @@ export default async function Categories() {
         title="Gestion du catalogue"
         description="Organise les univers, catégories et sous-catégories de QuickShipDeals."
       />
+
+      <div className="mb-6 grid gap-4 lg:grid-cols-2">
+        <div className="rounded-xl border border-line bg-white p-4">
+          <h2 className="mb-3 text-sm font-semibold">Enrichissement depuis CJdropshipping</h2>
+          <AdminForm action={saveCatalogSettingsAction} submit="Enregistrer" variant="outline">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Produits visés par sous-catégorie"><Input name="targetPerCategory" type="number" min={1} max={100} defaultValue={catalog.targetPerCategory} /></Field>
+              <Field label="Prix d'achat CJ min. (USD)"><Input name="minCostUsd" inputMode="decimal" defaultValue={catalog.minCostUsd} /></Field>
+              <Field label="Prix d'achat CJ max. (USD)"><Input name="maxCostUsd" inputMode="decimal" defaultValue={catalog.maxCostUsd} /></Field>
+            </div>
+          </AdminForm>
+          <div className="mt-3">
+            <AdminForm action={enrichFromCjAction} submit="Compléter toutes les sous-catégories">
+              <p className="text-xs text-muted">Recherche pendant 4 minutes environ, en commençant par les sous-catégories les moins fournies. Relancez autant que nécessaire.</p>
+            </AdminForm>
+          </div>
+        </div>
+        <div className="rounded-xl border border-line bg-white p-4">
+          <h2 className="mb-3 text-sm font-semibold">Vignettes du menu Boutique</h2>
+          <p className="mb-3 text-xs text-muted">
+            Chaque catégorie sans image prend la photo d&apos;un de ses produits en ligne (mis en avant, puis meilleures ventes). Une image saisie à la main n&apos;est jamais remplacée.
+          </p>
+          <AdminForm action={refreshCategoryImagesAction} submit="Recalculer les vignettes" variant="outline">
+            <span />
+          </AdminForm>
+        </div>
+      </div>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-line bg-white p-4">

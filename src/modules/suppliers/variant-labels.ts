@@ -42,3 +42,20 @@ export function hasForeignPlug(options: unknown): boolean {
   if (!options || typeof options !== "object") return false;
   return Object.values(options as Record<string, unknown>).some((x) => typeof x === "string" && ["US", "UK", "AU", "JP"].includes(x.trim().toUpperCase()));
 }
+
+const KEYS: Record<string, string> = {
+  color: "Couleur", colour: "Couleur", size: "Taille", style: "Modèle", specification: "Modèle", specifications: "Modèle", model: "Modèle",
+  material: "Matière", type: "Type", capacity: "Capacité", length: "Longueur", quantity: "Quantité", plug: "Prise", variante: "Variante",
+  pattern: "Motif", shape: "Forme", number: "Nombre", weight: "Poids", power: "Puissance", version: "Version",
+};
+
+/** Nom d'option CJ en français (« Color » → « Couleur ») ; inconnu : gardé tel quel. */
+export function frenchOptionName(key: string): string {
+  const k = key.trim();
+  return KEYS[k.toLowerCase()] ?? k;
+}
+
+/** Valeur d'option CJ en français (« Light blue » → « Bleu clair »). */
+export function frenchOptionValue(value: string): string {
+  return translate(value);
+}

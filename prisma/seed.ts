@@ -98,7 +98,7 @@ async function main() {
       await db.category.upsert({
         where: { slug: child.slug },
         update: {},
-        create: { name: child.name, slug: child.slug, parentId: parent.id, position: j },
+        create: { name: child.name, slug: child.slug, description: child.description ?? null, parentId: parent.id, position: j },
       });
     }
   }

@@ -313,8 +313,13 @@ export async function GET(req: Request) {
           created.push(top.slug);
         }
         for (const [j, child] of top.children.entries()) {
-          if (await db.category.findUnique({ where: { slug: child.slug }, select: { id: true } })) continue;
-          await db.category.create({ data: { name: child.name, slug: child.slug, parentId: parent.id, position: j } });
+          const existing = await db.category.findUnique({ where: { slug: child.slug }, select: { id: true, description: true } });
+          if (existing) {
+            // Complète seulement une description absente (jamais d'écrasement d'un texte saisi dans l'admin).
+            if (!existing.description && child.description) await db.category.update({ where: { id: existing.id }, data: { description: child.description } });
+            continue;
+          }
+          await db.category.create({ data: { name: child.name, slug: child.slug, description: child.description ?? null, parentId: parent.id, position: j } });
           created.push(child.slug);
         }
       }

@@ -1,9 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Menu } from "lucide-react";
+import { ChevronDown, ChevronRight, Menu, ShoppingBag } from "lucide-react";
 import type { NavCategory } from "@/modules/catalog/repository";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,15 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
   }, [open, close, ref]);
 }
 
+/** Vignette carrée de catégorie : même taille partout, image recadrée sans déformation (object-cover). */
+function Thumb({ src, size, className }: { src: string | null; size: number; className?: string }) {
+  return (
+    <span className={cn("relative block shrink-0 overflow-hidden rounded-lg border border-line bg-surface", className)} style={{ width: size, height: size }}>
+      {src ? <Image src={src} alt="" fill sizes={`${size * 2}px`} className="object-cover" /> : <ShoppingBag className="absolute inset-0 m-auto size-1/2 text-muted" aria-hidden />}
+    </span>
+  );
+}
+
 /**
  * Bouton « Boutique » de la barre principale (ordinateur).
  * Même apparence que les autres liens ; au clic, ouvre un panneau univers → sous-catégories.
@@ -64,7 +74,7 @@ export function DesktopShopMenu({ label, categories, className }: { label: strin
       </button>
       {open && (
         <div id={panelId} onClick={closeOnLink(() => setOpen(false))} className="absolute inset-x-0 top-full z-50 border-b border-line bg-white shadow-lift">
-          <div className="container-page grid grid-cols-[18rem_1fr] gap-6 py-6">
+          <div className="container-page grid max-h-[calc(100dvh-8rem)] grid-cols-[17rem_1fr] gap-6 overflow-y-auto py-6">
             <ul className="space-y-0.5 border-r border-line pr-4" aria-label="Univers">
               {categories.map((c) => (
                 <li key={c.id}>
@@ -75,11 +85,12 @@ export function DesktopShopMenu({ label, categories, className }: { label: strin
                     onClick={() => setActive(c.id)}
                     aria-current={current?.id === c.id ? "true" : undefined}
                     className={cn(
-                      "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition",
+                      "flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm font-semibold transition",
                       current?.id === c.id ? "bg-surface text-night-900" : "text-night-900/80 hover:bg-surface",
                     )}
                   >
-                    {c.name}
+                    <Thumb src={c.imageUrl} size={32} />
+                    <span className="min-w-0 flex-1">{c.name}</span>
                     {c.children.length > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted" aria-hidden />}
                   </button>
                 </li>
@@ -99,11 +110,21 @@ export function DesktopShopMenu({ label, categories, className }: { label: strin
                   </Link>
                 </div>
                 {current.children.length > 0 ? (
-                  <ul className="grid grid-cols-2 gap-x-6 gap-y-0.5 xl:grid-cols-3">
+                  <ul className="grid grid-cols-3 gap-3 xl:grid-cols-4">
                     {current.children.map((s) => (
                       <li key={s.id}>
-                        <Link href={`/categorie/${s.slug}`} className="block rounded-lg px-3 py-2 text-sm text-muted transition hover:bg-surface hover:text-night-900">
-                          {s.name}
+                        <Link href={`/categorie/${s.slug}`} className="group flex h-full flex-col overflow-hidden rounded-xl border border-line transition hover:border-night-900/30 hover:shadow-card">
+                          <span className="relative block aspect-[4/3] w-full overflow-hidden bg-surface">
+                            {s.imageUrl ? (
+                              <Image src={s.imageUrl} alt="" fill sizes="(min-width:1280px) 220px, 260px" className="object-cover transition duration-300 group-hover:scale-105" />
+                            ) : (
+                              <ShoppingBag className="absolute inset-0 m-auto size-8 text-muted" aria-hidden />
+                            )}
+                          </span>
+                          <span className="flex flex-1 items-center justify-between gap-2 px-3 py-2">
+                            <span className="text-sm font-semibold leading-tight text-night-900">{s.name}</span>
+                            <span className="shrink-0 text-xs text-muted">{s.count}</span>
+                          </span>
                         </Link>
                       </li>
                     ))}
@@ -143,7 +164,7 @@ export function MobileMenu({ nav, categories }: { nav: NavLink[]; categories: Na
         <Menu aria-hidden />
       </button>
       {open && (
-        <div id={panelId} onClick={closeOnLink(() => setOpen(false))} className="absolute left-0 top-12 z-50 max-h-[calc(100dvh-6rem)] w-72 overflow-y-auto rounded-2xl border border-line bg-white p-3 shadow-lift">
+        <div id={panelId} onClick={closeOnLink(() => setOpen(false))} className="absolute left-0 top-12 z-50 max-h-[calc(100dvh-6rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white p-3 shadow-lift">
           {nav.map((n) =>
             n.href === "/boutique" && categories.length > 0 ? (
               <div key={n.href}>
@@ -160,23 +181,27 @@ export function MobileMenu({ nav, categories }: { nav: NavLink[]; categories: Na
                       <div key={c.id}>
                         <button
                           type="button"
-                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-surface"
+                          className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm font-semibold hover:bg-surface"
                           aria-expanded={expanded === c.id}
                           onClick={() => setExpanded((e) => (e === c.id ? null : c.id))}
                         >
-                          {c.name}
+                          <Thumb src={c.imageUrl} size={36} />
+                          <span className="min-w-0 flex-1">{c.name}</span>
                           <ChevronDown className={cn("size-3.5 shrink-0 text-muted transition-transform", expanded === c.id && "rotate-180")} aria-hidden />
                         </button>
                         {expanded === c.id && (
-                          <div className="ml-3 border-l border-line pl-2">
-                            <Link href={`/categorie/${c.slug}`} className="block rounded-lg px-3 py-1.5 text-sm font-medium text-night-900 hover:bg-surface">
+                          <div className="mb-2 ml-2 border-l border-line pl-2">
+                            <Link href={`/categorie/${c.slug}`} className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-night-900 hover:bg-surface">
                               Tout l&apos;univers
                             </Link>
-                            {c.children.map((s) => (
-                              <Link key={s.id} href={`/categorie/${s.slug}`} className="block rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface hover:text-night-900">
-                                {s.name}
-                              </Link>
-                            ))}
+                            <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                              {c.children.map((s) => (
+                                <Link key={s.id} href={`/categorie/${s.slug}`} className="flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface hover:text-night-900">
+                                  <Thumb src={s.imageUrl} size={32} />
+                                  <span className="min-w-0 leading-tight">{s.name}</span>
+                                </Link>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>

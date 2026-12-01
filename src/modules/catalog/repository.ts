@@ -202,14 +202,18 @@ export const getNavCategories = cache(async () => {
     where: { isVisible: true, parentId: null },
     orderBy: { position: "asc" },
     select: {
-      id: true, name: true, slug: true, _count: count,
-      children: { where: { isVisible: true }, orderBy: { position: "asc" }, select: { id: true, name: true, slug: true, _count: count } },
+      id: true, name: true, slug: true, imageUrl: true, _count: count,
+      children: { where: { isVisible: true }, orderBy: { position: "asc" }, select: { id: true, name: true, slug: true, imageUrl: true, _count: count } },
     },
   });
-  const filled = (c: { _count: { primaryProducts: number; products: number } }) => c._count.primaryProducts + c._count.products > 0;
+  // Un produit peut être relié à sa sous-catégorie par les deux liens : on garde le plus grand des deux comptes.
+  const n = (c: { _count: { primaryProducts: number; products: number } }) => Math.max(c._count.primaryProducts, c._count.products);
   return rows
-    .map((c) => ({ id: c.id, name: c.name, slug: c.slug, own: filled(c), children: c.children.filter(filled).map((x) => ({ id: x.id, name: x.name, slug: x.slug })) }))
+    .map((c) => ({
+      id: c.id, name: c.name, slug: c.slug, imageUrl: c.imageUrl, own: n(c) > 0,
+      children: c.children.filter((x) => n(x) > 0).map((x) => ({ id: x.id, name: x.name, slug: x.slug, imageUrl: x.imageUrl, count: n(x) })),
+    }))
     .filter((c) => c.own || c.children.length > 0)
-    .map((c) => ({ id: c.id, name: c.name, slug: c.slug, children: c.children }));
+    .map((c) => ({ id: c.id, name: c.name, slug: c.slug, imageUrl: c.imageUrl, children: c.children, count: c.children.reduce((a, x) => a + x.count, 0) }));
 });
 export type NavCategory = Awaited<ReturnType<typeof getNavCategories>>[number];
