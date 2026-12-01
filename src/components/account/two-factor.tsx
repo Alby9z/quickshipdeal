@@ -131,6 +131,8 @@ export function TwoFactorSection({ enabled, required }: { enabled: boolean; requ
             const { error } = await authClient.twoFactor.disable({ password });
             setLoading(false);
             if (error) return setError(error.status === 429 ? "Trop de tentatives." : "Mot de passe incorrect.");
+            // Par sécurité, la session en cours est fermée à la désactivation : reconnexion demandée.
+            router.push("/connexion?next=/compte/profil");
             router.refresh();
           }}
         >
