@@ -212,3 +212,35 @@ export async function recheckCjProduct(productId: string): Promise<MarginCheck> 
     return { productId, name: p.name, status: "blocked", reason: `marge insuffisante avec livraison offerte (${(worst / 100).toFixed(2)} €, transport CJ ${(freightCents / 100).toFixed(2)} €)`, worstMarginCents: worst, freightCents };
   return { productId, name: p.name, status: "ok", worstMarginCents: worst, freightCents, sellable: lines.length };
 }
+
+/**
+ * Recontrôle planifié : quelques produits CJ publiés, les moins récemment contrôlés d'abord.
+ * Un produit qui ne couvre plus son transport CJ (livraison offerte supposée) ou n'a plus de variante
+ * vendable est dépublié et journalisé. Lecture seule chez CJ.
+ */
+export async function recheckPublishedBatch(supplierId: string, budgetMs: number, unpublish: (id: string) => Promise<unknown>) {
+  const started = Date.now();
+  const since = new Date(Date.now() - 24 * 3600_000);
+  const recent = await db.auditLog.findMany({ where: { action: "supplier.cj_margin_check", entityId: supplierId, createdAt: { gt: since } }, select: { changes: true } });
+  const done = new Set(recent.map((r) => (r.changes as { productId?: string } | null)?.productId).filter((x): x is string => Boolean(x)));
+  const todo = await db.product.findMany({ where: { supplierId, status: "PUBLISHED", deletedAt: null, id: { notIn: [...done] } }, select: { id: true }, orderBy: { updatedAt: "asc" }, take: 60 });
+  let checked = 0;
+  let unpublished = 0;
+  for (const p of todo) {
+    if (Date.now() - started > budgetMs) break;
+    let r: MarginCheck;
+    try {
+      r = await recheckCjProduct(p.id);
+    } catch {
+      continue;
+    }
+    checked++;
+    const off = r.status === "blocked";
+    if (off) {
+      await unpublish(p.id);
+      unpublished++;
+    }
+    await db.auditLog.create({ data: { action: "supplier.cj_margin_check", entityType: "Supplier", entityId: supplierId, changes: { ...r, wasPublished: true, unpublished: off, scheduled: true } } });
+  }
+  return { checked, unpublished };
+}

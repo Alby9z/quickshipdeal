@@ -60,7 +60,22 @@ async function withRetry<T>(fn: () => Promise<T>, delayMs: number, attempts = 3)
   }
 }
 
-export type CjSyncResult = { status: "skipped"; reason: string } | { status: "done"; syncId: string; products: number; updated: number; priceChanges: number; errors: number };
+export type CjSyncResult = { status: "skipped"; reason: string } | { status: "done"; syncId: string; products: number; updated: number; priceChanges: number; errors: number; removed: number };
+
+/** Message CJ indiquant un produit supprimé, retiré de la vente ou inexistant. */
+export function isRemovedAtCj(message: string) {
+  return /(not exist|does ?n[o']t exist|no longer|removed|off[- ]?(the[- ]?)?shel|delisted|discontinued|product.{0,20}not found|invalid pid|下架)/i.test(message);
+}
+
+async function markRemovedAtCj(supplierId: string, pid: string) {
+  const links = await db.supplierProduct.findMany({ where: { supplierId, externalProductId: pid, productId: { not: null } }, select: { id: true, productId: true } });
+  await db.supplierProduct.updateMany({ where: { id: { in: links.map((l) => l.id) } }, data: { availability: "DISCONTINUED", lastSyncedAt: new Date() } });
+  const ids = [...new Set(links.map((l) => l.productId!))];
+  if (!ids.length) return 0;
+  await db.productVariant.updateMany({ where: { productId: { in: ids } }, data: { availability: "DISCONTINUED" } });
+  const r = await db.product.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { availability: "DISCONTINUED", status: "DRAFT" } });
+  return r.count;
+}
 
 export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncResult> {
   const { limit = 200, budgetMs = 240_000, minIntervalMs = 0, triggeredById, fetchProduct = getCjProduct, retryDelayMs = 3_000 } = opts;
@@ -92,7 +107,7 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
   if (pids.length === 0) return { status: "skipped", reason: "Aucun produit CJ importé" };
 
   const sync = await db.supplierSync.create({ data: { supplierId: supplier.id, kind: CJ_SYNC_KIND, status: "RUNNING", startedAt: new Date(), triggeredById } });
-  let products = 0, updated = 0, priceChanges = 0, errors = 0;
+  let products = 0, updated = 0, priceChanges = 0, errors = 0, removed = 0;
   const log: string[] = [];
   for (const pid of pids) {
     if (Date.now() - started > budgetMs) {
@@ -107,10 +122,19 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
       priceChanges += r.priceChanges;
       if (r.missing.length && log.length < 100) log.push(`${pid} : variante(s) absente(s) chez CJ → ${r.missing.join(", ")}`);
     } catch (e) {
+      const message = (e as Error).message;
+      if (isRemovedAtCj(message)) {
+        // Produit retiré du catalogue CJ : retiré de la vente (jamais supprimé), variantes indisponibles.
+        const n = await markRemovedAtCj(supplier.id, pid);
+        removed += n;
+        if (log.length < 100) log.push(`${pid} : retiré chez CJ (${message}) → ${n} produit(s) retiré(s) de la vente`);
+        continue;
+      }
       errors++;
-      if (log.length < 100) log.push(`${pid} : ${(e as Error).message}`);
+      if (log.length < 100) log.push(`${pid} : ${message}`);
     }
   }
+  if (removed) log.push(`${removed} produit(s) retiré(s) de la vente car supprimé(s) ou indisponible(s) chez CJ.`);
   const status = errors === 0 ? "SUCCESS" : errors === products ? "FAILED" : "PARTIAL";
   await db.supplierSync.update({
     where: { id: sync.id },
@@ -120,7 +144,7 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
     logger.error({ supplierId: supplier.id, errors }, "Synchronisation CJ en échec");
     await notifyAdmins({ level: "error", type: "supplier_sync_failed", title: "Synchronisation CJ en échec", body: log[0] ?? "Aucun produit n'a pu être mis à jour.", link: `/admin/fournisseurs/${supplier.id}` });
   }
-  return { status: "done", syncId: sync.id, products, updated, priceChanges, errors };
+  return { status: "done", syncId: sync.id, products, updated, priceChanges, errors, removed };
 }
 
 /** Recopie l'état d'un produit CJ sur ses références fournisseur, ses variantes et le produit boutique. */

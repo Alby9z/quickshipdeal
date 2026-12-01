@@ -9,6 +9,8 @@
  */
 export type CjText = { name?: string; short?: string; description?: string; category?: string; hold?: string; reject?: string };
 
-const modules = [] as Record<string, CjText>[];
+import { B001 } from "./b001";
+
+const modules: Record<string, CjText>[] = [B001];
 
 export const CJ_TEXTS: Record<string, CjText> = Object.assign({}, ...modules);
