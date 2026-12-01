@@ -17,7 +17,7 @@
   },
   "schedules": {
     "cj-sync-produits": {
-      "schedule": "0 */6 * * *",
+      "schedule": "7 * * * *",
       "timezone": "Europe/Paris",
       "function": "api/schedules/cj-sync"
     }

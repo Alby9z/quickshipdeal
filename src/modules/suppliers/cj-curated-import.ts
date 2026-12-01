@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { cjRequest } from "@/integrations/cj/client";
-import { getCjProduct } from "@/integrations/cj/catalog";
+import { getCjProduct, getCjStock, withStock } from "@/integrations/cj/catalog";
 import { applicableVatBps, priceFromMarginRule } from "@/modules/pricing/pricing";
 import { getSetting } from "@/modules/settings/service";
 import { importCjProduct, uniqueSlug, usdToEurCents } from "./cj-import";
@@ -100,14 +100,28 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   const [{ usdToEurRate }, tax] = await Promise.all([getSetting("cj"), getSetting("tax")]);
   if (!usdToEurRate) return { pid: entry.pid, status: "skipped", reason: "taux USD → EUR non renseigné" };
 
-  const detail = await getCjProduct(entry.pid);
+  // Détail sans stock d'abord : le stock n'est lu que si le transport et la marge passent (économise un appel CJ).
+  let detail = await getCjProduct(entry.pid, { stock: false });
   if (!detail.images.length) return { pid: entry.pid, status: "skipped", reason: "aucune photo CJ" };
   const heaviest = heaviestVariant(detail.variants);
   const firstVid = heaviest?.vid;
   if (!firstVid) return { pid: entry.pid, status: "skipped", reason: "aucune variante CJ" };
-  const inStock = detail.variants.some((v) => (v.inventory ?? 0) > 0);
-  if (!inStock) return { pid: entry.pid, status: "skipped", reason: "rupture de stock chez CJ" };
 
+  // Pré-contrôle sans appel CJ : un transport de Chine coûte au moins ~3 € + 0,6 c€/g. Si même ce plancher
+  // rend la vente déficitaire, inutile de demander le tarif exact.
+  {
+    const [{ usdToEurRate: rate }, t] = await Promise.all([getSetting("cj"), getSetting("tax")]);
+    if (rate) {
+      const floor = 300 + Math.round((heaviest?.weightGrams ?? detail.weightGrams ?? 0) * 0.6);
+      const v = applicableVatBps(t.defaultVatRateBps, t.vatMode);
+      const ruleFloor = { type: supplier.marginRuleType, value: supplier.marginRuleValue };
+      const best = Math.max(...detail.variants.map((x) => {
+        const cost = usdToEurCents(x.priceUsdCents ?? detail.priceUsdCents ?? 0, rate);
+        return estimatedMarginCents(priceFromMarginRule(cost, ruleFloor, v) ?? 0, v, cost, floor);
+      }));
+      if (best < MIN_MARGIN_CENTS) return { pid: entry.pid, status: "skipped", reason: `marge insuffisante après transport (estimation, ${(best / 100).toFixed(2)} €)` };
+    }
+  }
   const freight = await cheapestFreightToFrance(firstVid);
   if (!freight) return { pid: entry.pid, status: "skipped", reason: "aucun transporteur CJ vers la France" };
 
@@ -125,6 +139,10 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   if (worst.margin < MIN_MARGIN_CENTS) {
     return { pid: entry.pid, status: "skipped", reason: `marge insuffisante après transport (${(worst.margin / 100).toFixed(2)} €, transport ${(freightCents / 100).toFixed(2)} €)` };
   }
+
+  detail = withStock(detail, await getCjStock(detail.pid));
+  const inStock = detail.variants.some((v) => (v.inventory ?? 0) > 0);
+  if (!inStock) return { pid: entry.pid, status: "skipped", reason: "rupture de stock chez CJ" };
 
   const r = await importCjProduct(supplierId, entry.pid, undefined, detail);
   await relabelVariants(r.productId);
@@ -211,4 +229,36 @@ export async function recheckCjProduct(productId: string): Promise<MarginCheck> 
   if (worst < MIN_MARGIN_CENTS)
     return { productId, name: p.name, status: "blocked", reason: `marge insuffisante avec livraison offerte (${(worst / 100).toFixed(2)} €, transport CJ ${(freightCents / 100).toFixed(2)} €)`, worstMarginCents: worst, freightCents };
   return { productId, name: p.name, status: "ok", worstMarginCents: worst, freightCents, sellable: lines.length };
+}
+
+/**
+ * Recontrôle planifié : quelques produits CJ publiés, les moins récemment contrôlés d'abord.
+ * Un produit qui ne couvre plus son transport CJ (livraison offerte supposée) ou n'a plus de variante
+ * vendable est dépublié et journalisé. Lecture seule chez CJ.
+ */
+export async function recheckPublishedBatch(supplierId: string, budgetMs: number, unpublish: (id: string) => Promise<unknown>) {
+  const started = Date.now();
+  const since = new Date(Date.now() - 24 * 3600_000);
+  const recent = await db.auditLog.findMany({ where: { action: "supplier.cj_margin_check", entityId: supplierId, createdAt: { gt: since } }, select: { changes: true } });
+  const done = new Set(recent.map((r) => (r.changes as { productId?: string } | null)?.productId).filter((x): x is string => Boolean(x)));
+  const todo = await db.product.findMany({ where: { supplierId, status: "PUBLISHED", deletedAt: null, id: { notIn: [...done] } }, select: { id: true }, orderBy: { updatedAt: "asc" }, take: 60 });
+  let checked = 0;
+  let unpublished = 0;
+  for (const p of todo) {
+    if (Date.now() - started > budgetMs) break;
+    let r: MarginCheck;
+    try {
+      r = await recheckCjProduct(p.id);
+    } catch {
+      continue;
+    }
+    checked++;
+    const off = r.status === "blocked";
+    if (off) {
+      await unpublish(p.id);
+      unpublished++;
+    }
+    await db.auditLog.create({ data: { action: "supplier.cj_margin_check", entityType: "Supplier", entityId: supplierId, changes: { ...r, wasPublished: true, unpublished: off, scheduled: true } } });
+  }
+  return { checked, unpublished };
 }

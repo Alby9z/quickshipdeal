@@ -51,45 +51,55 @@ export async function CatalogView({ basePath, searchParams, defaults = {}, hideC
     listProducts(query),
     hideCategoryFilter ? Promise.resolve([]) : db.category.findMany({ where: { isVisible: true }, orderBy: [{ parentId: "asc" }, { position: "asc" }], select: { name: true, slug: true } }),
   ]);
-  return (
-    <div className="container-page mt-8 grid gap-8 lg:grid-cols-[260px_1fr]">
-      <aside>
-        <form action={basePath} className="sticky top-36 space-y-5 rounded-2xl border border-line bg-white p-5 shadow-card">
-          <p className="flex items-center gap-2 font-bold text-night-900"><SlidersHorizontal className="size-4" aria-hidden /> Filtres</p>
-          {query.q && <input type="hidden" name="q" value={query.q} />}
-          {!hideCategoryFilter && categories.length > 0 && (
+  const renderFilters = (id: string, className: string) => (
+          <form action={basePath} className={className}>
+            <p className="flex items-center gap-2 font-bold text-night-900"><SlidersHorizontal className="size-4" aria-hidden /> Filtres</p>
+            {query.q && <input type="hidden" name="q" value={query.q} />}
+            {!hideCategoryFilter && categories.length > 0 && (
+              <div>
+                <label htmlFor={`${id}-cat`} className="mb-1.5 block text-sm font-medium">Catégorie</label>
+                <select id={`${id}-cat`} name="categorie" defaultValue={query.category ?? ""} className="h-10 w-full rounded-xl border border-line px-3 text-sm">
+                  <option value="">Toutes</option>
+                  {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+                </select>
+              </div>
+            )}
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium">Prix (€)</legend>
+              <div className="flex items-center gap-2">
+                <input name="min" inputMode="decimal" placeholder="Min" defaultValue={one(searchParams.min)} aria-label="Prix minimum" className="h-10 w-full rounded-xl border border-line px-3 text-sm" />
+                <span className="text-muted">–</span>
+                <input name="max" inputMode="decimal" placeholder="Max" defaultValue={one(searchParams.max)} aria-label="Prix maximum" className="h-10 w-full rounded-xl border border-line px-3 text-sm" />
+              </div>
+            </fieldset>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="dispo" value="1" defaultChecked={query.available} className="accent-orange-500" /> Disponible uniquement</label>
+            {!defaults.onSale && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="promo" value="1" defaultChecked={query.onSale} className="accent-orange-500" /> En promotion</label>}
             <div>
-              <label htmlFor="f-cat" className="mb-1.5 block text-sm font-medium">Catégorie</label>
-              <select id="f-cat" name="categorie" defaultValue={query.category ?? ""} className="h-10 w-full rounded-xl border border-line px-3 text-sm">
-                <option value="">Toutes</option>
-                {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+              <label htmlFor={`${id}-sort`} className="mb-1.5 block text-sm font-medium">Trier par</label>
+              <select id={`${id}-sort`} name="tri" defaultValue={query.sort} className="h-10 w-full rounded-xl border border-line px-3 text-sm">
+                <option value="newest">Nouveautés</option>
+                <option value="popular">Meilleures ventes</option>
+                <option value="price_asc">Prix croissant</option>
+                <option value="price_desc">Prix décroissant</option>
               </select>
             </div>
-          )}
-          <fieldset>
-            <legend className="mb-1.5 text-sm font-medium">Prix (€)</legend>
-            <div className="flex items-center gap-2">
-              <input name="min" inputMode="decimal" placeholder="Min" defaultValue={one(searchParams.min)} aria-label="Prix minimum" className="h-10 w-full rounded-xl border border-line px-3 text-sm" />
-              <span className="text-muted">–</span>
-              <input name="max" inputMode="decimal" placeholder="Max" defaultValue={one(searchParams.max)} aria-label="Prix maximum" className="h-10 w-full rounded-xl border border-line px-3 text-sm" />
+            <div className="flex gap-2">
+              <button className="h-10 flex-1 rounded-xl bg-night-900 text-sm font-semibold text-white hover:bg-night-800">Appliquer</button>
+              <Link href={basePath} className="grid h-10 place-items-center rounded-xl border border-line px-3 text-sm">Réinitialiser</Link>
             </div>
-          </fieldset>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="dispo" value="1" defaultChecked={query.available} className="accent-orange-500" /> Disponible uniquement</label>
-          {!defaults.onSale && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="promo" value="1" defaultChecked={query.onSale} className="accent-orange-500" /> En promotion</label>}
-          <div>
-            <label htmlFor="f-sort" className="mb-1.5 block text-sm font-medium">Trier par</label>
-            <select id="f-sort" name="tri" defaultValue={query.sort} className="h-10 w-full rounded-xl border border-line px-3 text-sm">
-              <option value="newest">Nouveautés</option>
-              <option value="popular">Popularité (ventes)</option>
-              <option value="price_asc">Prix croissant</option>
-              <option value="price_desc">Prix décroissant</option>
-            </select>
-          </div>
-          <div className="flex gap-2">
-            <button className="h-10 flex-1 rounded-xl bg-night-900 text-sm font-semibold text-white hover:bg-night-800">Appliquer</button>
-            <Link href={basePath} className="grid h-10 place-items-center rounded-xl border border-line px-3 text-sm">Réinitialiser</Link>
-          </div>
-        </form>
+          </form>
+  );
+  return (
+    <div className="container-page mt-8 grid gap-6 lg:grid-cols-[260px_1fr] lg:gap-8">
+      <aside>
+        <details className="group rounded-2xl border border-line bg-white shadow-card lg:hidden">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 font-bold text-night-900">
+            <span className="flex items-center gap-2"><SlidersHorizontal className="size-4" aria-hidden /> Filtres et tri</span>
+            <span className="text-sm font-normal text-muted group-open:hidden">Afficher</span>
+          </summary>
+          {renderFilters("fm", "space-y-5 border-t border-line p-5")}
+        </details>
+        <div className="hidden lg:block">{renderFilters("fd", "sticky top-36 space-y-5 rounded-2xl border border-line bg-white p-5 shadow-card")}</div>
       </aside>
       <div>
         <p className="mb-4 text-sm text-muted" aria-live="polite">{result.total} produit{result.total > 1 ? "s" : ""}</p>

@@ -159,14 +159,23 @@ export function parseVariantInventories(data: RawPidInventory | null | undefined
  * Le détail ne renvoie pas le stock des variantes : il est lu à part. Si cette lecture échoue,
  * le stock reste inconnu (null) plutôt que d'être supposé.
  */
-export async function getCjProduct(pid: string): Promise<CjProductDetail> {
-  const p = await cjRequest<Record<string, unknown>>("/product/query", { query: { pid } });
-  let stock = new Map<string, number>();
+/** Stock réel des variantes d'un produit CJ (vide si la lecture échoue : stock inconnu, jamais supposé). */
+export async function getCjStock(pid: string): Promise<Map<string, number>> {
   try {
-    stock = parseVariantInventories(await cjRequest<RawPidInventory>("/product/stock/getInventoryByPid", { query: { pid: String(p.pid ?? pid) } }));
+    return parseVariantInventories(await cjRequest<RawPidInventory>("/product/stock/getInventoryByPid", { query: { pid } }));
   } catch {
-    /* stock inconnu : la variante restera « sur commande » */
+    return new Map();
   }
+}
+
+/** Complète le stock des variantes d'un détail lu sans stock. */
+export function withStock(detail: CjProductDetail, stock: Map<string, number>): CjProductDetail {
+  return { ...detail, variants: detail.variants.map((v) => ({ ...v, inventory: v.inventory ?? stock.get(v.vid) ?? null })) };
+}
+
+export async function getCjProduct(pid: string, opts: { stock?: boolean } = {}): Promise<CjProductDetail> {
+  const p = await cjRequest<Record<string, unknown>>("/product/query", { query: { pid } });
+  const stock = opts.stock === false ? new Map<string, number>() : await getCjStock(String(p.pid ?? pid));
   const keyLabel = s(p.productKeyEn) ?? s(p.variantKeyEn);
   const variants: CjVariant[] = ((p.variants as Record<string, unknown>[] | undefined) ?? []).map((v) => ({
     vid: String(v.vid ?? ""),

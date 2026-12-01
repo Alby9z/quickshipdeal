@@ -2,9 +2,12 @@ import { handleSchedule } from "@vercel/schedules";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { syncCjProducts } from "@/modules/suppliers/cj-sync";
+import { recheckPublishedBatch } from "@/modules/suppliers/cj-curated-import";
+import { bulkUpdateProducts } from "@/modules/products/service";
 
 /**
- * Synchronisation planifiée des produits CJ (prix d'achat et stocks), toutes les 6 heures.
+ * Synchronisation planifiée des produits CJ (prix d'achat, stocks, produits retirés), toutes les heures,
+ * suivie d'un recontrôle de marge (transport CJ réel) de quelques produits publiés.
  * Fonction privée : déclarée avec le déclencheur `schedule/v1beta` dans vercel.json,
  * seul le planificateur Vercel peut l'appeler (pas d'URL publique, pas de secret à gérer).
  * Garde-fou supplémentaire : une exécution moins d'une heure après la précédente ne fait rien.
@@ -31,6 +34,11 @@ async function waitForDatabase() {
 
 export const POST = handleSchedule(async (meta) => {
   await waitForDatabase();
-  const r = await syncCjProducts({ limit: 200, budgetMs: 240_000, minIntervalMs: 60 * 60_000 });
+  const r = await syncCjProducts({ limit: 200, budgetMs: 190_000, minIntervalMs: 50 * 60_000 });
   logger.info({ schedule: meta.name, executionId: meta.executionId, ...r }, "Synchronisation CJ planifiée");
+  const supplier = await db.supplier.findFirst({ where: { type: "CJDROPSHIPPING", deletedAt: null, isEnabled: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
+  if (r.status === "done" && supplier) {
+    const m = await recheckPublishedBatch(supplier.id, 70_000, (id) => bulkUpdateProducts([id], "unpublish", null));
+    logger.info({ schedule: meta.name, ...m }, "Recontrôle des marges CJ");
+  }
 });
