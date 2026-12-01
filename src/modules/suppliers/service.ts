@@ -1,6 +1,7 @@
 import type { AvailabilityStatus, Supplier } from "@prisma/client";
 import { db, type Tx } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { submitCjOrder } from "./cj-orders";
 import { supplierAdapter, adapterStatus } from "@/integrations/suppliers";
 import type { SupplierCatalogItem } from "@/integrations/suppliers/adapter";
 import { notifyAdmins } from "@/modules/audit/service";
@@ -138,8 +139,32 @@ export async function placeSupplierOrders(orderId: string) {
   const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: { include: { supplier: true } } } });
   if (order.paymentStatus !== "SUCCEEDED") return;
   let manual = 0, sent = 0;
+  // CJ : une seule commande CJ pour toutes les lignes CJ, et seulement si l'administrateur l'a activé.
+  const cjHandled = new Set<string>();
+  const cjItems = order.items.filter((i) => !i.supplierOrderRef && i.supplier?.type === "CJDROPSHIPPING" && i.supplier.isEnabled && !i.supplierStatus?.startsWith("CJ_"));
+  const cjSupplier = cjItems[0]?.supplier;
+  if (cjSupplier && supplierAdapter("CJDROPSHIPPING").configured()) {
+    try {
+      const res = await submitCjOrder(cjSupplier, order, cjItems);
+      if (res) {
+        for (const i of cjItems) cjHandled.add(i.id);
+        if (res.mode === "sandbox") {
+          // Test seulement : la ligne reste à transmettre pour de vrai.
+          await db.orderItem.updateMany({ where: { id: { in: [...cjHandled] } }, data: { supplierStatus: `A_TRANSMETTRE_MANUELLEMENT (test CJ bac à sable ${res.externalOrderId})` } });
+          manual += cjItems.length;
+        } else {
+          await db.orderItem.updateMany({ where: { id: { in: [...cjHandled] } }, data: { supplierOrderRef: res.externalOrderId, supplierStatus: res.status } });
+          sent += cjItems.length;
+          await notifyAdmins({ level: "warning", type: "supplier_order_unpaid", title: `Commande ${order.number} créée chez CJ, à payer`, body: `Commande CJ ${res.externalOrderId} créée sans paiement : réglez-la sur MyCJ pour qu'elle soit expédiée.`, link: `/admin/commandes/${order.id}` });
+        }
+      }
+    } catch (e) {
+      logger.error({ orderId: order.id, code: (e as { code?: number }).code }, "Transmission CJ en échec");
+      await notifyAdmins({ level: "error", type: "supplier_order_failed", title: `Commande ${order.number} : échec de la transmission à CJ`, body: (e as Error).message, link: `/admin/commandes/${order.id}` });
+    }
+  }
   for (const item of order.items) {
-    if (item.supplierOrderRef) continue;
+    if (item.supplierOrderRef || cjHandled.has(item.id)) continue;
     const supplier = item.supplier;
     const adapter = supplier ? supplierAdapter(supplier.type) : null;
     if (supplier && supplier.isEnabled && adapter?.configured() && adapter.placeOrder) {

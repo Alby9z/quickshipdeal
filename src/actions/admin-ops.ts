@@ -308,8 +308,9 @@ export const cjTestConnectionAction = adminAction("supplier:write", async (user,
       revalidate: [`/admin/fournisseurs/${supplierId}`],
     };
   } catch (e) {
-    await audit({ actorId: user.id, action: "supplier.cj_test", entityType: "Supplier", entityId: supplierId, changes: { ok: false } });
-    throw new AppError(cjErrorMessage(e));
+    const message = cjErrorMessage(e);
+    await audit({ actorId: user.id, action: "supplier.cj_test", entityType: "Supplier", entityId: supplierId, changes: { ok: false, error: message.slice(0, 300) } });
+    throw new AppError(message);
   }
 });
 
@@ -343,6 +344,19 @@ export const cjRateAction = adminAction("supplier:write", async (user, f) => {
   await setSetting("cj", { ...current, usdToEurRate: rate, rateUpdatedAt: new Date().toISOString() }, user.id);
   await audit({ actorId: user.id, action: "settings.cj_rate", entityType: "AppSetting", entityId: "cj", changes: { rate } });
   return { message: `Taux enregistré : 1 USD = ${rate} EUR`, revalidate: [`/admin/fournisseurs/${supplierId}/catalogue-cj`] };
+});
+
+const CJ_ORDER_MODES = ["off", "sandbox", "live_unpaid"] as const;
+export const cjOrderModeAction = adminAction("settings:write", async (user, f) => {
+  const supplierId = str(f, "supplierId");
+  const mode = str(f, "orderMode") as (typeof CJ_ORDER_MODES)[number];
+  if (!CJ_ORDER_MODES.includes(mode)) throw new AppError("Mode de transmission inconnu.");
+  if (mode === "live_unpaid" && str(f, "confirm") !== "OUI") throw new AppError("Pour créer de vraies commandes chez CJ, tapez OUI dans la case de confirmation.");
+  const current = await getSetting("cj");
+  await setSetting("cj", { ...current, orderMode: mode }, user.id);
+  await audit({ actorId: user.id, action: "settings.cj_order_mode", entityType: "AppSetting", entityId: "cj", changes: { from: current.orderMode, to: mode } });
+  const label = { off: "désactivée", sandbox: "en bac à sable CJ (tests, aucun achat)", live_unpaid: "activée : commandes créées chez CJ sans paiement" }[mode];
+  return { message: `Transmission des commandes à CJ ${label}.`, revalidate: [`/admin/fournisseurs/${supplierId}`] };
 });
 
 const MAX_IMPORT = 10;

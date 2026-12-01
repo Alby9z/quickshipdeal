@@ -154,6 +154,14 @@ export async function cjRequest<T>(path: string, opts: Omit<RawOptions, "token">
   }
 }
 
+/**
+ * Redemande un jeton avec la clé API actuelle. L'ancien jeton n'est remplacé qu'en cas de succès :
+ * un échec (CJ injoignable, limite de fréquence) ne coupe pas une connexion qui fonctionnait.
+ */
+export async function renewCjToken() {
+  await requestNewToken();
+}
+
 /** Oublie le jeton stocké (ex. après changement de clé API). */
 export async function resetCjToken() {
   await db.integrationToken.deleteMany({ where: { provider: PROVIDER } });

@@ -1,12 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { cjTokenInfo, resetCjToken } from "@/integrations/cj/client";
+import { cjTokenInfo, renewCjToken } from "@/integrations/cj/client";
 import { fetchCjCategories } from "@/integrations/cj/catalog";
 
 /** Teste réellement la connexion CJ : obtention du jeton puis lecture de l'arbre des catégories. */
 export async function testCjConnection() {
-  await resetCjToken(); // force une authentification neuve avec la clé actuelle
+  await renewCjToken(); // authentification neuve avec la clé actuelle (l'ancien jeton reste si elle échoue)
   const categories = await fetchCjCategories();
   const token = await cjTokenInfo();
   return {
