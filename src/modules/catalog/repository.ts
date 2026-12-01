@@ -12,10 +12,17 @@ export const publicProductWhere = (): Prisma.ProductWhereInput => ({
   OR: [{ publishedAt: null }, { publishedAt: { lte: now() } }],
 });
 
+/** Catégorie visible contenant au moins un produit publié (directement ou par rattachement). */
+export const filledCategoryWhere = (): Prisma.CategoryWhereInput => ({
+  isVisible: true,
+  OR: [{ primaryProducts: { some: publicProductWhere() } }, { products: { some: { product: publicProductWhere() } } }],
+});
+
 export const productCardInclude = {
   images: { orderBy: { position: "asc" }, take: 1 },
   primaryCategory: { select: { name: true, slug: true } },
   promotions: { include: { promotion: true } },
+  _count: { select: { variants: true } },
 } satisfies Prisma.ProductInclude;
 
 type CardRow = Prisma.ProductGetPayload<{ include: typeof productCardInclude }>;
@@ -32,6 +39,8 @@ export type ProductCardData = {
   ratingAverage: number | null;
   ratingCount: number;
   isNew: boolean;
+  /** Le produit a des variantes : le choix se fait sur la fiche produit. */
+  hasVariants: boolean;
 };
 
 export function toCard(p: CardRow): ProductCardData {
@@ -48,6 +57,7 @@ export function toCard(p: CardRow): ProductCardData {
     ratingAverage: p.ratingCount > 0 ? p.ratingAverage : null,
     ratingCount: p.ratingCount,
     isNew: p.publishedAt ? Date.now() - p.publishedAt.getTime() < 30 * 24 * 3600 * 1000 : false,
+    hasVariants: p._count.variants > 0,
   };
 }
 
@@ -167,17 +177,39 @@ export async function homeSections() {
     db.product.findMany({ ...base, orderBy: { publishedAt: "desc" } }),
     db.product.findMany({ ...base, where: { AND: [publicProductWhere(), { salesCount: { gt: 0 } }] }, orderBy: { salesCount: "desc" } }),
     listProducts({ onSale: true, perPage: 8 }),
-    db.category.findMany({ where: { isVisible: true, parentId: null }, orderBy: { position: "asc" }, take: 8, include: { _count: { select: { primaryProducts: { where: publicProductWhere() } } } } }),
+    db.category.findMany({
+      where: { isVisible: true, parentId: null },
+      orderBy: { position: "asc" },
+      include: { _count: { select: { primaryProducts: { where: publicProductWhere() } } }, children: { select: { _count: { select: { primaryProducts: { where: publicProductWhere() } } } } } },
+    }),
     db.product.count({ where: publicProductWhere() }),
   ]);
-  return { latest: latest.map(toCard), popular: popular.map(toCard), onSale: onSale.items, categories, count };
+  // Nombre de produits d'un univers = les siens + ceux de ses sous-catégories ; les univers vides ne sont pas proposés.
+  const universes = categories
+    .map(({ children, ...c }) => ({ ...c, _count: { primaryProducts: c._count.primaryProducts + children.reduce((n, x) => n + x._count.primaryProducts, 0) } }))
+    .filter((c) => c._count.primaryProducts > 0)
+    .slice(0, 8);
+  return { latest: latest.map(toCard), popular: popular.map(toCard), onSale: onSale.items, categories: universes, count };
 }
 
-export const getNavCategories = cache(async () =>
-  db.category.findMany({
+/**
+ * Univers et sous-catégories du menu : seuls ceux qui contiennent au moins un produit publié
+ * apparaissent, pour ne jamais renvoyer vers une page vide.
+ */
+export const getNavCategories = cache(async () => {
+  const count = { select: { primaryProducts: { where: publicProductWhere() }, products: { where: { product: publicProductWhere() } } } } as const;
+  const rows = await db.category.findMany({
     where: { isVisible: true, parentId: null },
     orderBy: { position: "asc" },
-    select: { id: true, name: true, slug: true, children: { where: { isVisible: true }, orderBy: { position: "asc" }, select: { id: true, name: true, slug: true } } },
-  }),
-);
+    select: {
+      id: true, name: true, slug: true, _count: count,
+      children: { where: { isVisible: true }, orderBy: { position: "asc" }, select: { id: true, name: true, slug: true, _count: count } },
+    },
+  });
+  const filled = (c: { _count: { primaryProducts: number; products: number } }) => c._count.primaryProducts + c._count.products > 0;
+  return rows
+    .map((c) => ({ id: c.id, name: c.name, slug: c.slug, own: filled(c), children: c.children.filter(filled).map((x) => ({ id: x.id, name: x.name, slug: x.slug })) }))
+    .filter((c) => c.own || c.children.length > 0)
+    .map((c) => ({ id: c.id, name: c.name, slug: c.slug, children: c.children }));
+});
 export type NavCategory = Awaited<ReturnType<typeof getNavCategories>>[number];

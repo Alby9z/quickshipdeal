@@ -10,10 +10,13 @@ export async function loadUniverses() {
     orderBy: { position: "asc" },
     include: { ...count, children: { where: { isVisible: true }, orderBy: { position: "asc" }, include: count } },
   });
-  return cats.map((c) => ({
-    ...c,
-    productCount: c._count.primaryProducts + c.children.reduce((n, s) => n + s._count.primaryProducts, 0),
-  }));
+  // Seuls les univers et sous-catégories qui contiennent des produits publiés sont affichés (aucun lien vers une page vide).
+  return cats
+    .map((c) => {
+      const children = c.children.filter((s) => s._count.primaryProducts > 0);
+      return { ...c, children, productCount: c._count.primaryProducts + children.reduce((n, s) => n + s._count.primaryProducts, 0) };
+    })
+    .filter((c) => c.productCount > 0);
 }
 
 export function UniverseGrid({ universes }: { universes: Awaited<ReturnType<typeof loadUniverses>> }) {

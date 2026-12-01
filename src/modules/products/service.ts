@@ -124,7 +124,7 @@ export type BulkProductOp = "publish" | "unpublish" | "feature" | "unfeature";
  * prix valide, au moins une photo, une catégorie, et pas « arrêté » chez le fournisseur.
  * Les produits qui ne passent pas restent en brouillon, avec la raison.
  */
-export async function bulkUpdateProducts(ids: string[], op: BulkProductOp, actorId: string) {
+export async function bulkUpdateProducts(ids: string[], op: BulkProductOp, actorId: string | null) {
   const products = await db.product.findMany({ where: { id: { in: ids.slice(0, 200) }, deletedAt: null }, include: { images: { select: { id: true }, take: 1 } } });
   const done: string[] = [];
   const refused: { name: string; reason: string }[] = [];
