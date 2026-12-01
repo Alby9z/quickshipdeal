@@ -79,7 +79,13 @@ export async function GET(req: Request) {
       const running = await db.auditLog.findFirst({ where: { action: "supplier.cj_curated_run", entityId: supplier.id, createdAt: { gt: new Date(Date.now() - 290_000) } } });
       if (running) return NextResponse.json({ ok: false, error: "Un import est déjà en cours.", since: running.createdAt });
       const done = await curatedOutcomes(supplier.id);
-      const pending = CJ_SELECTION.filter((e) => !["imported", "skipped"].includes(done.get(e.pid)?.status ?? ""));
+      // retry=margin : réévalue les produits écartés pour marge (ex. après création d'un tarif de livraison).
+      const retryMargin = params.get("retry") === "margin";
+      const pending = CJ_SELECTION.filter((e) => {
+        const o = done.get(e.pid);
+        if (!o || o.status === "error") return true;
+        return retryMargin && o.status === "skipped" && o.reason.startsWith("marge insuffisante");
+      });
       await audit({ action: "supplier.cj_curated_run", entityType: "Supplier", entityId: supplier.id, changes: { pending: pending.length } });
       const budgetMs = Math.min(Math.max(10, Number(params.get("budget") ?? 260) || 260), 270) * 1000;
       const supplierId = supplier.id;
@@ -97,6 +103,20 @@ export async function GET(req: Request) {
         }
       });
       return NextResponse.json({ ok: true, started: true, pending: pending.length });
+    }
+
+    if (action === "shipping") {
+      // Crée le tarif de livraison France choisi par Brian (aucun tarif actif n'existait). N'en crée pas un second.
+      const existing = await db.shippingRate.findFirst({ where: { isActive: true, countries: { has: "FR" } } });
+      if (existing) return NextResponse.json({ ok: false, error: "Un tarif France actif existe déjà.", existing });
+      const price = Number(params.get("price"));
+      const free = params.get("free") ? Number(params.get("free")) : null;
+      const minDays = Number(params.get("min")), maxDays = Number(params.get("max"));
+      if (!Number.isInteger(price) || price < 0 || (free != null && !Number.isInteger(free)) || !Number.isInteger(minDays) || !Number.isInteger(maxDays))
+        return NextResponse.json({ ok: false, error: "Paramètres price, free, min, max invalides." });
+      const rate = await db.shippingRate.create({ data: { name: "Livraison standard suivie", countries: ["FR"], priceCents: price, freeAboveCents: free, minDays, maxDays, isActive: true } });
+      await audit({ action: "shipping_rate.create", entityType: "ShippingRate", entityId: rate.id, changes: { priceCents: price, freeAboveCents: free, minDays, maxDays } });
+      return NextResponse.json({ ok: true, rate });
     }
 
     if (action === "texts") {

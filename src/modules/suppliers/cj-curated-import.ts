@@ -37,11 +37,21 @@ export async function cheapestFreightToFrance(vid: string): Promise<Freight | nu
   return { usdCents: Math.round(Number(best.logisticPrice) * 100), logisticName: best.logisticName!, minDays: Number.isFinite(min) ? min! : null, maxDays: Number.isFinite(max) ? max! : Number.isFinite(min) ? min! : null };
 }
 
-/** Marge nette estimée (centimes) : prix HT − coût − transport − frais de paiement. */
-export function estimatedMarginCents(priceTtcCents: number, vatBps: number, costCents: number, freightCents: number) {
-  const net = Math.round((priceTtcCents * 10_000) / (10_000 + vatBps));
-  const stripe = Math.round((priceTtcCents * STRIPE_PERCENT_BPS) / 10_000) + STRIPE_FIXED_CENTS;
+/**
+ * Marge nette estimée (centimes) pour 1 article commandé seul :
+ * (prix + frais de port payés par le client) HT − coût − transport CJ − frais de paiement.
+ */
+export function estimatedMarginCents(priceTtcCents: number, vatBps: number, costCents: number, freightCents: number, customerShippingTtcCents = 0) {
+  const paid = priceTtcCents + customerShippingTtcCents;
+  const net = Math.round((paid * 10_000) / (10_000 + vatBps));
+  const stripe = Math.round((paid * STRIPE_PERCENT_BPS) / 10_000) + STRIPE_FIXED_CENTS;
   return net - costCents - freightCents - stripe;
+}
+
+/** Frais de port payés par le client pour une commande d'un seul article (tarif France actif le moins cher). */
+export function customerShippingCents(rate: { priceCents: number; freeAboveCents: number | null } | null, priceTtcCents: number) {
+  if (!rate) return 0;
+  return rate.freeAboveCents != null && priceTtcCents >= rate.freeAboveCents ? 0 : rate.priceCents;
 }
 
 export type CuratedOutcome =
@@ -56,7 +66,11 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   if (!category) return { pid: entry.pid, status: "skipped", reason: `sous-catégorie ${entry.category} introuvable` };
 
   const supplier = await db.supplier.findUniqueOrThrow({ where: { id: supplierId } });
-  const [{ usdToEurRate }, tax] = await Promise.all([getSetting("cj"), getSetting("tax")]);
+  const [{ usdToEurRate }, tax, shippingRate] = await Promise.all([
+    getSetting("cj"),
+    getSetting("tax"),
+    db.shippingRate.findFirst({ where: { isActive: true, countries: { has: "FR" } }, orderBy: [{ position: "asc" }, { priceCents: "asc" }], select: { priceCents: true, freeAboveCents: true } }),
+  ]);
   if (!usdToEurRate) return { pid: entry.pid, status: "skipped", reason: "taux USD → EUR non renseigné" };
 
   const detail = await getCjProduct(entry.pid);
@@ -76,7 +90,7 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   const worst = detail.variants
     .map((v) => usdToEurCents(v.priceUsdCents ?? detail.priceUsdCents ?? 0, usdToEurRate))
     .map((cost) => ({ cost, price: priceFromMarginRule(cost, rule, vat) ?? 0 }))
-    .map((x) => ({ ...x, margin: estimatedMarginCents(x.price, vat, x.cost, freightCents) }))
+    .map((x) => ({ ...x, margin: estimatedMarginCents(x.price, vat, x.cost, freightCents, customerShippingCents(shippingRate, x.price)) }))
     .sort((a, b) => a.margin - b.margin)[0]!;
   if (worst.margin < MIN_MARGIN_CENTS) {
     return { pid: entry.pid, status: "skipped", reason: `marge insuffisante après transport (${(worst.margin / 100).toFixed(2)} €, transport ${(freightCents / 100).toFixed(2)} €)` };
