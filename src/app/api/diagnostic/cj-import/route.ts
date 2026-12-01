@@ -78,10 +78,11 @@ export async function GET(req: Request) {
       // de la fonction. Chaque résultat est journalisé immédiatement, produit par produit.
       const done = await curatedOutcomes(supplier.id);
       const pending = CJ_SELECTION.filter((e) => !["imported", "skipped"].includes(done.get(e.pid)?.status ?? ""));
+      const budgetMs = Math.min(Math.max(10, Number(params.get("budget") ?? 240) || 240), 270) * 1000;
       const started = Date.now();
       const results: CuratedOutcome[] = [];
       for (const entry of pending) {
-        if (Date.now() - started > 240_000) break;
+        if (Date.now() - started > budgetMs) break;
         let r: CuratedOutcome;
         try {
           r = await importCuratedEntry(supplier.id, entry);
