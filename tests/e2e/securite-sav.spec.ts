@@ -150,6 +150,9 @@ test("E + G : demande « produit endommagé » sur mobile, suivi de l'historique
   await login(page, c.email, PASSWORD);
   await expect(page).toHaveURL(/\/compte/);
   await page.goto(`/compte/commandes/${order.number}`);
+  // Nouveau visiteur mobile : le bandeau cookies couvre le bas de l'écran ; on le refuse comme un vrai client.
+  await page.getByRole("button", { name: "Tout refuser" }).click();
+  await expect(page.getByRole("dialog", { name: /cookies/ })).toHaveCount(0);
   await page.getByText(/Un problème \? Retour, réclamation ou annulation/).click();
   await page.getByLabel("Type de demande").selectOption("DAMAGED");
   await page.getByRole("button", { name: "Envoyer la demande" }).click();
