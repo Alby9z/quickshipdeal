@@ -27,8 +27,10 @@ export async function GET(req: Request) {
         out[kw] = {
           total: raw?.totalRecords ?? null,
           items: list
-            .map((p) => ({ pid: p.id, name: p.nameEn, usd: p.sellPrice, listed: Number(p.listedNum ?? 0), stock: p.warehouseInventoryNum ?? p.totalVerifiedInventory ?? null, cat: [p.oneCategoryName, p.twoCategoryName, p.threeCategoryName].filter(Boolean).join(" › "), img: Boolean(p.bigImage) }))
-            .sort((a, b) => b.listed - a.listed),
+            .filter((p) => p.bigImage)
+            .sort((a, b) => Number(b.listedNum ?? 0) - Number(a.listedNum ?? 0))
+            .slice(0, 10)
+            .map((p) => `${p.id}|${p.sellPrice}|${p.listedNum ?? 0}|${p.warehouseInventoryNum ?? p.totalVerifiedInventory ?? "?"}|${String(p.nameEn ?? "").slice(0, 70)}`),
         };
       } catch (e) {
         out[kw] = { ok: false, error: e instanceof CjApiError ? { code: e.code ?? null, message: e.message } : String((e as Error).message) };
