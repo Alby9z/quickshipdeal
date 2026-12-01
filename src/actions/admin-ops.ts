@@ -11,6 +11,7 @@ import { createShipment, addTrackingEvent } from "@/modules/shipping/service";
 import { requestRefund } from "@/modules/payments/refunds";
 import { markSupplierOrdered, runSupplierSync, placeSupplierOrders } from "@/modules/suppliers/service";
 import { testCjConnection, importCjCategories, saveCjCategoryMapping } from "@/modules/suppliers/cj";
+import { applyCjCategorySuggestions } from "@/modules/suppliers/cj-category-suggestions";
 import { importCjProduct } from "@/modules/suppliers/cj-import";
 import { getSetting, setSetting } from "@/modules/settings/service";
 import { CjApiError } from "@/integrations/cj/client";
@@ -335,6 +336,14 @@ export const cjSaveCategoryMappingAction = adminAction("supplier:write", async (
   const n = await saveCjCategoryMapping(supplierId, entries);
   await audit({ actorId: user.id, action: "supplier.cj_categories_mapping", entityType: "Supplier", entityId: supplierId, changes: { count: n } });
   return { message: "Correspondances enregistrées", revalidate: [`/admin/fournisseurs/${supplierId}/categories-cj`] };
+});
+
+export const cjApplyCategorySuggestionsAction = adminAction("supplier:write", async (user, f) => {
+  const supplierId = str(f, "supplierId");
+  const r = await applyCjCategorySuggestions(supplierId);
+  await audit({ actorId: user.id, action: "supplier.cj_categories_suggestions", entityType: "Supplier", entityId: supplierId, changes: r });
+  const missing = r.missingShopCategories.length ? ` Sous-catégories boutique introuvables : ${r.missingShopCategories.join(", ")}.` : "";
+  return { message: `${r.applied} correspondance(s) proposée(s) appliquée(s) aux catégories non reliées.${missing}`, revalidate: [`/admin/fournisseurs/${supplierId}/categories-cj`] };
 });
 
 export const cjRateAction = adminAction("supplier:write", async (user, f) => {

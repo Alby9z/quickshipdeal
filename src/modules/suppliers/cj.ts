@@ -16,7 +16,7 @@ export async function testCjConnection() {
   };
 }
 
-async function requireCjSupplier(supplierId: string) {
+export async function requireCjSupplier(supplierId: string) {
   const s = await db.supplier.findFirst({ where: { id: supplierId, deletedAt: null } });
   if (!s || s.type !== "CJDROPSHIPPING") throw new AppError("Ce fournisseur n'est pas de type CJdropshipping.");
   return s;
