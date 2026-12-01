@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { audit } from "@/modules/audit/service";
 import { getSetting, setSetting } from "@/modules/settings/service";
@@ -74,36 +74,40 @@ export async function GET(req: Request) {
     }
 
     if (action === "import") {
-      // Traite les produits de la sélection pas encore traités (importés ou écartés), dans la limite de temps
-      // de la fonction. Chaque résultat est journalisé immédiatement, produit par produit.
+      // Lance le traitement en arrière-plan (after) : la réponse part tout de suite, le travail continue
+      // jusqu'à la limite de la fonction. Un seul traitement à la fois (verrou journalisé de 290 s).
+      const running = await db.auditLog.findFirst({ where: { action: "supplier.cj_curated_run", entityId: supplier.id, createdAt: { gt: new Date(Date.now() - 290_000) } } });
+      if (running) return NextResponse.json({ ok: false, error: "Un import est déjà en cours.", since: running.createdAt });
       const done = await curatedOutcomes(supplier.id);
       const pending = CJ_SELECTION.filter((e) => !["imported", "skipped"].includes(done.get(e.pid)?.status ?? ""));
-      const budgetMs = Math.min(Math.max(10, Number(params.get("budget") ?? 240) || 240), 270) * 1000;
-      const started = Date.now();
-      const results: CuratedOutcome[] = [];
-      for (const entry of pending) {
-        if (Date.now() - started > budgetMs) break;
-        let r: CuratedOutcome;
-        try {
-          r = await importCuratedEntry(supplier.id, entry);
-        } catch (e) {
-          r = { pid: entry.pid, status: "error", reason: (e as Error).message.slice(0, 200) };
+      await audit({ action: "supplier.cj_curated_run", entityType: "Supplier", entityId: supplier.id, changes: { pending: pending.length } });
+      const budgetMs = Math.min(Math.max(10, Number(params.get("budget") ?? 260) || 260), 270) * 1000;
+      const supplierId = supplier.id;
+      after(async () => {
+        const started = Date.now();
+        for (const entry of pending) {
+          if (Date.now() - started > budgetMs) break;
+          let r: CuratedOutcome;
+          try {
+            r = await importCuratedEntry(supplierId, entry);
+          } catch (e) {
+            r = { pid: entry.pid, status: "error", reason: (e as Error).message.slice(0, 200) };
+          }
+          await audit({ action: "supplier.cj_curated_item", entityType: "Supplier", entityId: supplierId, changes: { ...r, category: entry.category, name: entry.name } });
         }
-        results.push(r);
-        await audit({ action: "supplier.cj_curated_item", entityType: "Supplier", entityId: supplier.id, changes: { ...r, category: entry.category, name: entry.name } });
-      }
-      return NextResponse.json({ ok: true, processed: results.length, remaining: pending.length - results.length, results });
+      });
+      return NextResponse.json({ ok: true, started: true, pending: pending.length });
     }
 
     if (action === "log") {
       const done = await curatedOutcomes(supplier.id);
       const lines = CJ_SELECTION.map((e) => {
         const o = done.get(e.pid);
-        if (!o) return `${e.category}|${e.pid}|pending`;
+        if (!o) return null;
         if (o.status === "imported") return `${e.category}|${e.pid}|imported|${o.priceCents}|${o.costCents}|${o.freightCents}|${o.marginCents}|${o.variants}|${o.images}`;
         return `${e.category}|${e.pid}|${o.status}|${o.reason}`;
       });
-      return NextResponse.json({ ok: true, lines });
+      return NextResponse.json({ ok: true, pending: lines.filter((l) => l === null).length, lines: lines.filter(Boolean) });
     }
 
     if (action === "publish") {
