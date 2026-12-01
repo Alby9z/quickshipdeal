@@ -131,6 +131,7 @@ export function ProductForm({ initial, categories, suppliers, storageReady, canE
           <div className="grid gap-4">
             <Field label="Titre SEO" hint="60 caractères conseillés"><Input name="seoTitle" maxLength={120} defaultValue={v("seoTitle")} /></Field>
             <Field label="Meta description" hint="155 caractères conseillés"><Textarea name="seoDescription" maxLength={300} defaultValue={v("seoDescription")} className="min-h-20" /></Field>
+            <Checkbox name="isFeatured" label="Mettre en avant dans « Notre sélection »" defaultChecked={initial.isFeatured === true} />
             <Checkbox name="noIndex" label="Ne pas indexer cette page" defaultChecked={initial.noIndex === true} />
           </div>
         </Section>

@@ -294,6 +294,7 @@ export const linkSupplierProductAction = adminAction("supplier:write", async (us
 
 // ─────────── CJdropshipping ───────────
 function cjErrorMessage(e: unknown) {
+  if (e instanceof CjApiError && e.code === 1600005) return "CJ refuse la clé API (code 1600005) : vérifiez CJ_API_KEY dans Vercel (clé CJ au format CJ…@api@…, dans MyCJ > Authorization > API), puis redéployez.";
   if (e instanceof CjApiError) return e.code ? `CJ a refusé la demande (code ${e.code}) : ${e.message}` : `Échec de la connexion à CJ : ${e.message}`;
   return (e as Error).message;
 }

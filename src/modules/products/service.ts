@@ -46,6 +46,7 @@ export async function saveProduct(id: string | null, input: ProductFormData, act
       vatRateBps: input.vatRateBps,
       availability: input.availability,
       trackInventory: input.trackInventory,
+      isFeatured: input.isFeatured,
       weightGrams: input.weightGrams,
       lengthMm: input.lengthMm,
       widthMm: input.widthMm,

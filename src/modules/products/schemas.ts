@@ -45,6 +45,7 @@ export const productFormSchema = z.object({
   vatRateBps: z.coerce.number().int().min(0).max(10000),
   availability: z.enum(["IN_STOCK", "LOW_STOCK", "OUT_OF_STOCK", "ON_ORDER", "DISCONTINUED"]),
   trackInventory: z.boolean(),
+  isFeatured: z.boolean().default(false),
   stockQuantity: optInt,
   lowStockThreshold: optInt,
   weightGrams: optInt,

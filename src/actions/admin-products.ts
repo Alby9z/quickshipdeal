@@ -14,7 +14,7 @@ import { assertPermission } from "@/modules/auth/session";
 function formToProduct(f: FormData) {
   const images = f.getAll("imageUrl").map((u, i) => ({ url: String(u).trim(), alt: String(f.getAll("imageAlt")[i] ?? "").trim() })).filter((i) => i.url);
   const o = Object.fromEntries([...f.entries()].filter(([k]) => !["imageUrl", "imageAlt", "categoryIds"].includes(k)));
-  return productFormSchema.parse({ ...o, images, categoryIds: f.getAll("categoryIds").map(String), trackInventory: f.get("trackInventory") === "on", noIndex: f.get("noIndex") === "on" });
+  return productFormSchema.parse({ ...o, images, categoryIds: f.getAll("categoryIds").map(String), trackInventory: f.get("trackInventory") === "on", noIndex: f.get("noIndex") === "on", isFeatured: f.get("isFeatured") === "on" });
 }
 
 export const saveProductAction = adminAction<{ id: string; warnings: string[] }>("product:write", async (user, f) => {

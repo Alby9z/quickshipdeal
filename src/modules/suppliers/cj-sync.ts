@@ -3,6 +3,7 @@ import type { AvailabilityStatus, Prisma, Supplier, SupplierProduct } from "@pri
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getCjProduct, type CjProductDetail } from "@/integrations/cj/catalog";
+import { CjApiError } from "@/integrations/cj/client";
 import { supplierAdapter } from "@/integrations/suppliers";
 import { notifyAdmins } from "@/modules/audit/service";
 import { applicableVatBps, priceFromMarginRule } from "@/modules/pricing/pricing";
@@ -33,14 +34,36 @@ export type CjSyncOptions = {
   /** Écart minimal avec la synchro précédente (évite les doubles déclenchements). 0 = pas de garde. */
   minIntervalMs?: number;
   triggeredById?: string;
+  /** Attente avant une nouvelle tentative (CJ injoignable ou limite de fréquence). */
+  retryDelayMs?: number;
   /** Pour les tests : remplace l'appel réseau à CJ. */
   fetchProduct?: (pid: string) => Promise<CjProductDetail>;
 };
 
+/**
+ * Erreurs passagères : CJ injoignable / délai dépassé (pas de code) ou limite de fréquence (1600200).
+ * Un refus métier (produit retiré, clé invalide…) n'est pas retenté.
+ */
+function transient(e: unknown) {
+  if (!(e instanceof CjApiError)) return false;
+  return e.code === undefined || e.code === 1600200 || e.code === 429;
+}
+
+async function withRetry<T>(fn: () => Promise<T>, delayMs: number, attempts = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (i >= attempts || !transient(e)) throw e;
+      await new Promise((r) => setTimeout(r, delayMs * i));
+    }
+  }
+}
+
 export type CjSyncResult = { status: "skipped"; reason: string } | { status: "done"; syncId: string; products: number; updated: number; priceChanges: number; errors: number };
 
 export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncResult> {
-  const { limit = 200, budgetMs = 240_000, minIntervalMs = 0, triggeredById, fetchProduct = getCjProduct } = opts;
+  const { limit = 200, budgetMs = 240_000, minIntervalMs = 0, triggeredById, fetchProduct = getCjProduct, retryDelayMs = 3_000 } = opts;
   const started = Date.now();
   const supplier = await db.supplier.findFirst({ where: { type: "CJDROPSHIPPING", deletedAt: null }, orderBy: { createdAt: "asc" } });
   if (!supplier) return { status: "skipped", reason: "Aucun fournisseur CJ" };
@@ -78,7 +101,7 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
     }
     products++;
     try {
-      const cj = await fetchProduct(pid);
+      const cj = await withRetry(() => fetchProduct(pid), retryDelayMs);
       const r = await db.$transaction((tx) => applyCjProduct(tx, supplier, pid, cj, usdToEurRate), { timeout: 30_000 });
       updated += r.updated;
       priceChanges += r.priceChanges;

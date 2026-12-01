@@ -58,6 +58,7 @@ export type CatalogQuery = {
   maxPrice?: number;
   available?: boolean;
   onSale?: boolean;
+  featured?: boolean;
   sort?: "newest" | "price_asc" | "price_desc" | "popular" | "relevance";
   page?: number;
   perPage?: number;
@@ -86,6 +87,7 @@ export async function listProducts(query: CatalogQuery) {
   }
   if (query.minPrice != null) and.push({ priceCents: { gte: query.minPrice } });
   if (query.maxPrice != null) and.push({ priceCents: { lte: query.maxPrice } });
+  if (query.featured) and.push({ isFeatured: true });
   if (query.available) and.push({ availability: { in: ["IN_STOCK", "LOW_STOCK", "ON_ORDER"] } });
   if (query.onSale) {
     const t = now();

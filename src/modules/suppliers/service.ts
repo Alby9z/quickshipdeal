@@ -86,6 +86,20 @@ export async function updateLinkedProduct(tx: Tx, supplier: Supplier, productId:
       );
     }
   }
+  // Produit en ligne devenu indisponible chez le fournisseur : il ne peut plus être commandé
+  // (le panier le refuse) ; l'administrateur est prévenu pour le dépublier ou le remplacer.
+  if (product.status === "PUBLISHED" && (data.availability === "DISCONTINUED" || data.availability === "OUT_OF_STOCK")) {
+    await notifyAdmins(
+      {
+        level: "warning",
+        type: "supplier_product_unavailable",
+        title: `${data.availability === "DISCONTINUED" ? "Produit retiré" : "Rupture"} chez ${supplier.name} : ${product.name}`,
+        body: data.availability === "DISCONTINUED" ? "Le fournisseur ne propose plus ce produit. Il n'est plus commandable : dépubliez-le ou remplacez-le." : "Stock épuisé chez le fournisseur : le produit n'est plus commandable jusqu'au retour du stock.",
+        link: `/admin/produits/${product.id}`,
+      },
+      tx,
+    );
+  }
   if (Object.keys(data).length) return tx.product.update({ where: { id: product.id }, data });
   return product;
 }
