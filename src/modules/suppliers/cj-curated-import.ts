@@ -80,6 +80,11 @@ export function customerShippingCents(rate: { priceCents: number; freeAboveCents
   return rate.freeAboveCents != null && priceTtcCents >= rate.freeAboveCents ? 0 : rate.priceCents;
 }
 
+/** Variante la plus lourde (repli : la première) : c'est elle qui coûte le plus cher à expédier. */
+export function heaviestVariant<T extends { vid: string; weightGrams?: number | null }>(variants: T[]): T | undefined {
+  return [...variants].sort((a, b) => (b.weightGrams ?? 0) - (a.weightGrams ?? 0))[0];
+}
+
 export type CuratedOutcome =
   | { pid: string; status: "imported"; productId: string; name: string; category: string; priceCents: number; costCents: number; freightCents: number; marginCents: number; variants: number; images: number }
   | { pid: string; status: "skipped"; reason: string }
@@ -92,16 +97,13 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   if (!category) return { pid: entry.pid, status: "skipped", reason: `sous-catégorie ${entry.category} introuvable` };
 
   const supplier = await db.supplier.findUniqueOrThrow({ where: { id: supplierId } });
-  const [{ usdToEurRate }, tax, shippingRate] = await Promise.all([
-    getSetting("cj"),
-    getSetting("tax"),
-    db.shippingRate.findFirst({ where: { isActive: true, countries: { has: "FR" } }, orderBy: [{ position: "asc" }, { priceCents: "asc" }], select: { priceCents: true, freeAboveCents: true } }),
-  ]);
+  const [{ usdToEurRate }, tax] = await Promise.all([getSetting("cj"), getSetting("tax")]);
   if (!usdToEurRate) return { pid: entry.pid, status: "skipped", reason: "taux USD → EUR non renseigné" };
 
   const detail = await getCjProduct(entry.pid);
   if (!detail.images.length) return { pid: entry.pid, status: "skipped", reason: "aucune photo CJ" };
-  const firstVid = detail.variants[0]?.vid;
+  const heaviest = heaviestVariant(detail.variants);
+  const firstVid = heaviest?.vid;
   if (!firstVid) return { pid: entry.pid, status: "skipped", reason: "aucune variante CJ" };
   const inStock = detail.variants.some((v) => (v.inventory ?? 0) > 0);
   if (!inStock) return { pid: entry.pid, status: "skipped", reason: "rupture de stock chez CJ" };
@@ -109,14 +111,16 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   const freight = await cheapestFreightToFrance(firstVid);
   if (!freight) return { pid: entry.pid, status: "skipped", reason: "aucun transporteur CJ vers la France" };
 
-  // Contrôle de marge sur la variante la plus chère à expédier (prix d'achat le plus élevé).
+  // Contrôle de marge sur la variante la moins rentable, transport de la variante la plus lourde,
+  // SANS compter les frais de port payés par le client : un panier dès 49 € est livré gratuitement,
+  // donc chaque article doit couvrir seul son transport CJ (aucune vente à perte).
   const vat = applicableVatBps(tax.defaultVatRateBps, tax.vatMode);
   const rule = { type: supplier.marginRuleType, value: supplier.marginRuleValue };
   const freightCents = usdToEurCents(freight.usdCents, usdToEurRate);
   const worst = detail.variants
     .map((v) => usdToEurCents(v.priceUsdCents ?? detail.priceUsdCents ?? 0, usdToEurRate))
     .map((cost) => ({ cost, price: priceFromMarginRule(cost, rule, vat) ?? 0 }))
-    .map((x) => ({ ...x, margin: estimatedMarginCents(x.price, vat, x.cost, freightCents, customerShippingCents(shippingRate, x.price)) }))
+    .map((x) => ({ ...x, margin: estimatedMarginCents(x.price, vat, x.cost, freightCents) }))
     .sort((a, b) => a.margin - b.margin)[0]!;
   if (worst.margin < MIN_MARGIN_CENTS) {
     return { pid: entry.pid, status: "skipped", reason: `marge insuffisante après transport (${(worst.margin / 100).toFixed(2)} €, transport ${(freightCents / 100).toFixed(2)} €)` };
@@ -155,4 +159,56 @@ export async function importCuratedBatch(supplierId: string, offset: number, lim
     }
   }
   return { offset, limit, total: CJ_SELECTION.length, next: offset + slice.length < CJ_SELECTION.length ? offset + slice.length : null, results };
+}
+
+export type MarginCheck =
+  | { productId: string; name: string; status: "ok"; worstMarginCents: number; freightCents: number; sellable: number }
+  | { productId: string; name: string; status: "blocked"; reason: string; worstMarginCents?: number; freightCents?: number };
+
+/**
+ * Recontrôle d'un produit CJ déjà importé, avec les données CJ du moment :
+ * prix d'achat actuel de chaque variante, stock, transport vers la France (variante la plus lourde)
+ * et prix de vente réellement affiché en boutique. La livraison offerte (panier ≥ seuil) est supposée :
+ * le produit est « bloqué » si une variante vendable rapporte moins de MIN_MARGIN_CENTS.
+ */
+export async function recheckCjProduct(productId: string): Promise<MarginCheck> {
+  const p = await db.product.findUniqueOrThrow({
+    where: { id: productId },
+    select: {
+      id: true, name: true, priceCents: true, supplierReference: true,
+      variants: { select: { id: true, priceCents: true, availability: true } },
+      supplierProducts: { select: { externalId: true, variantId: true } },
+    },
+  });
+  if (!p.supplierReference) return { productId, name: p.name, status: "blocked", reason: "référence CJ absente" };
+  const [{ usdToEurRate }, tax] = await Promise.all([getSetting("cj"), getSetting("tax")]);
+  if (!usdToEurRate) return { productId, name: p.name, status: "blocked", reason: "taux USD → EUR non renseigné" };
+  const vat = applicableVatBps(tax.defaultVatRateBps, tax.vatMode);
+
+  const detail = await getCjProduct(p.supplierReference);
+  const heaviest = heaviestVariant(detail.variants);
+  if (!heaviest) return { productId, name: p.name, status: "blocked", reason: "aucune variante CJ" };
+  const freight = await cheapestFreightToFrance(heaviest.vid);
+  if (!freight) return { productId, name: p.name, status: "blocked", reason: "aucun transporteur CJ vers la France" };
+  const freightCents = usdToEurCents(freight.usdCents, usdToEurRate);
+
+  const variantByVid = new Map(p.supplierProducts.filter((sp) => sp.externalId).map((sp) => [sp.externalId!, sp.variantId]));
+  const shopVariant = new Map(p.variants.map((v) => [v.id, v]));
+  const lines = detail.variants
+    .map((cj) => {
+      const vId = variantByVid.get(cj.vid) ?? null;
+      const v = vId ? shopVariant.get(vId) : null;
+      if (p.variants.length > 0 && !v) return null; // variante CJ non proposée en boutique
+      if (v && (v.availability === "DISCONTINUED" || v.availability === "OUT_OF_STOCK")) return null;
+      if ((cj.inventory ?? 0) <= 0) return null;
+      const cost = usdToEurCents(cj.priceUsdCents ?? detail.priceUsdCents ?? 0, usdToEurRate);
+      const price = v?.priceCents ?? p.priceCents;
+      return { margin: estimatedMarginCents(price, vat, cost, freightCents) };
+    })
+    .filter((x): x is { margin: number } => x !== null);
+  if (!lines.length) return { productId, name: p.name, status: "blocked", reason: "aucune variante vendable en stock chez CJ", freightCents };
+  const worst = Math.min(...lines.map((l) => l.margin));
+  if (worst < MIN_MARGIN_CENTS)
+    return { productId, name: p.name, status: "blocked", reason: `marge insuffisante avec livraison offerte (${(worst / 100).toFixed(2)} €, transport CJ ${(freightCents / 100).toFixed(2)} €)`, worstMarginCents: worst, freightCents };
+  return { productId, name: p.name, status: "ok", worstMarginCents: worst, freightCents, sellable: lines.length };
 }

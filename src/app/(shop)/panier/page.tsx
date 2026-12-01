@@ -50,6 +50,14 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
             <h2 className="text-lg font-bold">Récapitulatif</h2>
             <CouponForm current={cart.couponCode} error={cart.couponError} />
             <TotalsTable t={cart.totals} vatMode={cart.vatMode} />
+            {cart.shippingRate?.freeAboveCents != null && (() => {
+              const missing = cart.shippingRate.freeAboveCents - (cart.totals.subtotalCents - cart.totals.discountCents);
+              return missing > 0 ? (
+                <p className="rounded-xl bg-electric-50 p-3 text-sm text-night-900">Plus que <strong>{formatEuros(missing)}</strong> pour profiter de la livraison offerte.</p>
+              ) : (
+                <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Livraison offerte pour cette commande.</p>
+              );
+            })()}
             {cart.shippingRate ? <p className="text-xs text-muted">Livraison estimée selon « {cart.shippingRate.name} ». Le mode de livraison se choisit à l&apos;étape suivante.</p> : <p className="text-xs text-amber-700">Aucun mode de livraison n&apos;est encore configuré.</p>}
             <Button asChild size="lg" className="w-full" aria-disabled={cart.purchasable.length === 0}>
               <Link href="/commande">Passer commande <ArrowRight /></Link>

@@ -30,13 +30,13 @@ export function ProductPurchase({ productId, basePriceCents, variants, available
           </div>
         </fieldset>
       )}
-      <div className="flex items-stretch gap-3">
-        <div className="flex items-center rounded-xl border border-line" role="group" aria-label="Quantité">
+      <div className="flex flex-wrap items-stretch gap-3">
+        <div className="flex shrink-0 items-center rounded-xl border border-line" role="group" aria-label="Quantité">
           <button type="button" className="grid size-11 place-items-center" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Diminuer"><Minus className="size-4" /></button>
           <span className="w-8 text-center font-semibold" aria-live="polite">{qty}</span>
           <button type="button" className="grid size-11 place-items-center" onClick={() => setQty((q) => Math.min(20, q + 1))} aria-label="Augmenter"><Plus className="size-4" /></button>
         </div>
-        <AddToCartButton productId={productId} variantId={variantId} quantity={qty} disabled={!canBuy} className="flex-1" size="md" label="Ajouter au panier" />
+        <AddToCartButton productId={productId} variantId={variantId} quantity={qty} disabled={!canBuy} className="order-last w-full sm:order-none sm:w-auto sm:flex-1" size="md" label="Ajouter au panier" />
         <button
           type="button"
           aria-pressed={fav}
@@ -46,7 +46,7 @@ export function ProductPurchase({ productId, basePriceCents, variants, available
             if (r.ok) setFav(Boolean(r.data?.inWishlist));
             else setFavMsg(r.error);
           }}
-          className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface"
+          className="ml-auto grid size-11 shrink-0 place-items-center rounded-xl border border-line hover:bg-surface sm:ml-0"
         >
           <Heart className={cn("size-5", fav && "fill-orange-500 text-orange-500")} />
         </button>

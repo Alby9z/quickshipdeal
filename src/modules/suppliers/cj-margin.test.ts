@@ -17,3 +17,11 @@ describe("contrôle de marge CJ", () => {
     expect(customerShippingCents(null, 2990)).toBe(0);
   });
 });
+
+describe("transport : variante la plus lourde", () => {
+  it("choisit la variante la plus lourde", async () => {
+    const { heaviestVariant } = await import("./cj-curated-import");
+    expect(heaviestVariant([{ vid: "a", weightGrams: 100 }, { vid: "b", weightGrams: 450 }, { vid: "c", weightGrams: null }])?.vid).toBe("b");
+    expect(heaviestVariant([])).toBeUndefined();
+  });
+});
