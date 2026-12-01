@@ -98,6 +98,7 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
     summary[cat.slug] = { imported: 0, skipped: 0 };
     for (const keyWord of await keywordsFor(cat.slug)) {
       if (need <= 0 || Date.now() - started > budgetMs) break;
+      let marginMisses = 0; // un mot-clé qui ne remonte que des articles déficitaires est abandonné
       for (const page of [1, 2]) {
         if (need <= 0 || Date.now() - started > budgetMs) break;
         let items: CjProductSummary[] = [];
@@ -107,8 +108,9 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
           break;
         }
         if (!items.length) break;
+        if (marginMisses > 12) break;
         for (const item of items) {
-          if (need <= 0 || Date.now() - started > budgetMs) break;
+          if (need <= 0 || Date.now() - started > budgetMs || marginMisses > 12) break;
           if (seen.has(item.pid)) continue;
           seen.add(item.pid);
           const fp = titleFingerprint(item.name);
@@ -128,7 +130,9 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
               outcome = { pid: item.pid, status: "error", reason: (e as Error).message.slice(0, 200), category: cat.slug, name: item.name };
             }
           }
+          if (outcome.status === "skipped" && outcome.reason.startsWith("marge insuffisante")) marginMisses++;
           if (outcome.status === "imported") {
+            marginMisses = 0;
             need--;
             summary[cat.slug]!.imported++;
           } else summary[cat.slug]!.skipped++;

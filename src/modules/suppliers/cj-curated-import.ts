@@ -107,6 +107,21 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   const firstVid = heaviest?.vid;
   if (!firstVid) return { pid: entry.pid, status: "skipped", reason: "aucune variante CJ" };
 
+  // Pré-contrôle sans appel CJ : un transport de Chine coûte au moins ~3 € + 0,6 c€/g. Si même ce plancher
+  // rend la vente déficitaire, inutile de demander le tarif exact.
+  {
+    const [{ usdToEurRate: rate }, t] = await Promise.all([getSetting("cj"), getSetting("tax")]);
+    if (rate) {
+      const floor = 300 + Math.round((heaviest?.weightGrams ?? detail.weightGrams ?? 0) * 0.6);
+      const v = applicableVatBps(t.defaultVatRateBps, t.vatMode);
+      const ruleFloor = { type: supplier.marginRuleType, value: supplier.marginRuleValue };
+      const best = Math.max(...detail.variants.map((x) => {
+        const cost = usdToEurCents(x.priceUsdCents ?? detail.priceUsdCents ?? 0, rate);
+        return estimatedMarginCents(priceFromMarginRule(cost, ruleFloor, v) ?? 0, v, cost, floor);
+      }));
+      if (best < MIN_MARGIN_CENTS) return { pid: entry.pid, status: "skipped", reason: `marge insuffisante après transport (estimation, ${(best / 100).toFixed(2)} €)` };
+    }
+  }
   const freight = await cheapestFreightToFrance(firstVid);
   if (!freight) return { pid: entry.pid, status: "skipped", reason: "aucun transporteur CJ vers la France" };
 
