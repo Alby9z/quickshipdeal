@@ -55,6 +55,15 @@ export type StoreSettings = z.infer<typeof storeSchema>;
 export const cjSchema = z.object({
   usdToEurRate: z.number().positive().max(10).nullable().default(null),
   rateUpdatedAt: z.string().nullable().default(null),
+  /**
+   * Transmission des commandes payées à CJ :
+   * - off : désactivée (par défaut), les lignes passent en « à transmettre manuellement » ;
+   * - sandbox : commande envoyée au bac à sable CJ (isSandbox=1), aucun achat, aucune expédition ;
+   * - live_unpaid : commande réelle créée chez CJ SANS paiement (payType=3), à payer ensuite sur MyCJ.
+   */
+  orderMode: z.enum(["off", "sandbox", "live_unpaid"]).default("off"),
+  /** Pays d'expédition des produits CJ (entrepôt), code à 2 lettres. */
+  fromCountryCode: z.string().length(2).default("CN"),
 });
 export type CjSettings = z.infer<typeof cjSchema>;
 

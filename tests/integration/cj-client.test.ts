@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { cjRequest, CjApiError } from "@/integrations/cj/client";
+import { cjRequest, CjApiError, renewCjToken } from "@/integrations/cj/client";
 
 // Clé de test fictive : aucun appel réseau réel, fetch est simulé.
 process.env.CJ_API_KEY = "CJ0000000@api@test-key";
@@ -66,5 +66,13 @@ describe("client CJ", () => {
     const err = await cjRequest("/product/getCategory").catch((e) => e);
     expect(err).toBeInstanceOf(CjApiError);
     expect(err).toMatchObject({ code: 1601000, message: "User not find" });
+  });
+
+  it("un nouveau jeton refusé ne supprime pas le jeton qui fonctionnait", async () => {
+    await db.integrationToken.create({ data: { provider: "cjdropshipping", accessToken: "working", accessTokenExpiresAt: new Date(future(100)) } });
+    mockFetch(() => ({ code: 1600200, result: false, message: "Too Many Requests", data: null }));
+    await expect(renewCjToken()).rejects.toBeInstanceOf(CjApiError);
+    const stored = await db.integrationToken.findUniqueOrThrow({ where: { provider: "cjdropshipping" } });
+    expect(stored.accessToken).toBe("working");
   });
 });

@@ -84,4 +84,30 @@ export const SEED_CATEGORIES: SeedCategory[] = [
       { name: "Bien-être et relaxation", slug: "beaute-bien-etre-et-relaxation" },
     ],
   },
+  // Ajoutés le 01/12/2026 à la demande de l'exploitant (les 6 univers ci-dessus sont conservés).
+  {
+    name: "Mode et accessoires",
+    slug: "mode-et-accessoires",
+    description: "Sacs, bijoux, montres, lunettes et accessoires de mode du quotidien.",
+    children: [
+      { name: "Sacs et bagagerie", slug: "mode-sacs-et-bagagerie" },
+      { name: "Bijoux", slug: "mode-bijoux" },
+      { name: "Montres", slug: "mode-montres" },
+      { name: "Lunettes de soleil", slug: "mode-lunettes-de-soleil" },
+      { name: "Chapeaux, écharpes et gants", slug: "mode-chapeaux-echarpes-et-gants" },
+      { name: "Ceintures et petite maroquinerie", slug: "mode-ceintures-et-petite-maroquinerie" },
+    ],
+  },
+  {
+    name: "Accessoires du quotidien",
+    slug: "accessoires-du-quotidien",
+    description: "Petits objets pratiques pour la voiture, les voyages, le bureau et la vie de tous les jours.",
+    children: [
+      { name: "Accessoires auto", slug: "quotidien-accessoires-auto" },
+      { name: "Voyage", slug: "quotidien-voyage" },
+      { name: "Bureau et papeterie", slug: "quotidien-bureau-et-papeterie" },
+      { name: "Objets pratiques", slug: "quotidien-objets-pratiques" },
+      { name: "Parapluies et protection", slug: "quotidien-parapluies-et-protection" },
+    ],
+  },
 ];

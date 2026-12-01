@@ -6,12 +6,14 @@ import { AdminTitle, Panel, Table, Td, Pager } from "@/components/admin/ui";
 import { AdminForm } from "@/components/admin/action-form";
 import { SupplierFields } from "@/components/admin/supplier-fields";
 import { Input, Select } from "@/components/ui/form";
-import { Alert } from "@/components/ui/misc";
-import { saveSupplierAction, supplierSyncAction, supplierCsvImportAction, linkSupplierProductAction, cjTestConnectionAction, cjSyncNowAction } from "@/actions/admin-ops";
+import { Alert, Badge } from "@/components/ui/misc";
+import { saveSupplierAction, supplierSyncAction, supplierCsvImportAction, linkSupplierProductAction, cjTestConnectionAction, cjSyncNowAction, cjOrderModeAction } from "@/actions/admin-ops";
 import { cjTokenInfo } from "@/integrations/cj/client";
 import { adapterStatus } from "@/modules/suppliers/service";
 import { formatEuros } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
+import { CJ_SYNC_KIND } from "@/modules/suppliers/cj-sync";
+import { getSetting } from "@/modules/settings/service";
 
 export const metadata = { title: "Fournisseur" };
 const PER = 50;
@@ -28,15 +30,21 @@ export default async function SupplierDetail({ params, searchParams }: { params:
     db.supplierSync.findMany({ where: { supplierId: id }, orderBy: { createdAt: "desc" }, take: 10 }),
   ]);
   const canWrite = hasPermission(user, "supplier:write");
+  const canSettings = hasPermission(user, "settings:write");
   const status = adapterStatus(s.type);
   const isCj = s.type === "CJDROPSHIPPING";
-  const [cjToken, cjMapped, cjCats] = isCj
+  const [cjToken, cjMapped, cjCats, cjLastTest, cjLastSync] = isCj
     ? await Promise.all([
         cjTokenInfo(),
         db.supplierCategoryMap.count({ where: { supplierId: id, categoryId: { not: null } } }),
         db.supplierCategoryMap.count({ where: { supplierId: id } }),
+        db.auditLog.findFirst({ where: { action: "supplier.cj_test", entityId: id }, orderBy: { createdAt: "desc" }, select: { createdAt: true, changes: true } }),
+        db.supplierSync.findFirst({ where: { supplierId: id, kind: CJ_SYNC_KIND }, orderBy: { createdAt: "desc" } }),
       ])
-    : [null, 0, 0];
+    : [null, 0, 0, null, null];
+  const cjOrderMode = isCj ? (await getSetting("cj")).orderMode : "off";
+  const lastTest = cjLastTest ? { at: cjLastTest.createdAt, ...((cjLastTest.changes ?? {}) as { ok?: boolean; error?: string }) } : null;
+  const syncLog = Array.isArray(cjLastSync?.log) ? (cjLastSync.log as unknown[]).map(String).slice(0, 5) : [];
   return (
     <>
       <AdminTitle title={s.name} actions={<Link href="/admin/fournisseurs" className="text-sm text-muted">← Fournisseurs</Link>} />
@@ -63,13 +71,55 @@ export default async function SupplierDetail({ params, searchParams }: { params:
         <div className="space-y-6">
           {isCj && (
             <Panel title="Connexion CJdropshipping">
-              <p className="mb-3 text-sm text-muted">
-                {status === "not_configured"
-                  ? "CJ_API_KEY absente : renseignez la clé API CJ (format CJ1234567@api@…) dans les variables d'environnement Vercel."
-                  : cjToken
-                    ? `Dernière connexion réussie le ${formatDate(cjToken.updatedAt, true)} (compte ${cjToken.accountId ?? "?"}).`
-                    : "Clé API présente, connexion jamais vérifiée."}
-              </p>
+              <dl className="mb-4 space-y-3 text-sm">
+                <div>
+                  <dt className="font-semibold text-night-900">Connexion</dt>
+                  <dd className="text-muted">
+                    {status === "not_configured" ? (
+                      <><Badge tone="red">Non configurée</Badge> CJ_API_KEY absente des variables d&apos;environnement Vercel.</>
+                    ) : lastTest && lastTest.ok === false && (!cjToken || lastTest.at > cjToken.updatedAt) ? (
+                      <><Badge tone="red">Erreur</Badge> Dernier test le {formatDate(lastTest.at, true)} : {lastTest.error ?? "échec"}</>
+                    ) : cjToken ? (
+                      <><Badge tone="green">Connectée</Badge> Compte {cjToken.accountId ?? "?"}, jeton obtenu le {formatDate(cjToken.updatedAt, true)}, valable jusqu&apos;au {formatDate(cjToken.accessTokenExpiresAt)}.</>
+                    ) : (
+                      <><Badge tone="amber">Jamais vérifiée</Badge> Clé API présente : cliquez sur « Tester la connexion ».</>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-night-900">Synchronisation automatique (toutes les 6 h)</dt>
+                  <dd className="text-muted">
+                    {!cjLastSync ? (
+                      <><Badge tone="amber">Aucune encore</Badge> Elle démarre dès qu&apos;un produit CJ est importé et que le taux USD → EUR est renseigné.</>
+                    ) : (
+                      <>
+                        <Badge tone={cjLastSync.status === "SUCCESS" ? "green" : cjLastSync.status === "RUNNING" ? "electric" : cjLastSync.status === "PARTIAL" ? "amber" : "red"}>{cjLastSync.status}</Badge>{" "}
+                        le {formatDate(cjLastSync.createdAt, true)} : {cjLastSync.itemsUpdated}/{cjLastSync.itemsTotal} mis à jour, {cjLastSync.errorsCount} erreur(s).
+                        {syncLog.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{syncLog.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+                      </>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-night-900">Transmission des commandes à CJ</dt>
+                  <dd className="text-muted">
+                    {cjOrderMode === "off" && <><Badge tone="neutral">Désactivée</Badge> Les commandes payées passent en « à transmettre manuellement » : rien n&apos;est commandé chez CJ automatiquement.</>}
+                    {cjOrderMode === "sandbox" && <><Badge tone="electric">Bac à sable</Badge> Chaque commande payée est envoyée au bac à sable CJ pour test (aucun achat, aucune expédition) et reste à transmettre manuellement.</>}
+                    {cjOrderMode === "live_unpaid" && <><Badge tone="amber">Active, sans paiement</Badge> Chaque commande payée est créée chez CJ sans être payée. Réglez-la sur MyCJ pour qu&apos;elle parte.</>}
+                    {canSettings && status !== "not_configured" && (
+                      <AdminForm action={cjOrderModeAction} submit="Changer" className="mt-2">
+                        <input type="hidden" name="supplierId" value={s.id} />
+                        <Select name="orderMode" defaultValue={cjOrderMode}>
+                          <option value="off">Désactivée</option>
+                          <option value="sandbox">Bac à sable CJ (tests)</option>
+                          <option value="live_unpaid">Réelle, sans paiement</option>
+                        </Select>
+                        <Input name="confirm" placeholder="Tapez OUI pour le mode réel" className="mt-2" />
+                      </AdminForm>
+                    )}
+                  </dd>
+                </div>
+              </dl>
               {canWrite && status !== "not_configured" && (
                 <AdminForm action={cjTestConnectionAction} submit="Tester la connexion"><input type="hidden" name="supplierId" value={s.id} /></AdminForm>
               )}
