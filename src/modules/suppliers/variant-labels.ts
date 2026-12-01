@@ -40,7 +40,7 @@ export function frenchVariantLabel(options: unknown, fallback: string): string {
 /** Variante à prise électrique hors Europe (la boutique livre en France). */
 export function hasForeignPlug(options: unknown): boolean {
   if (!options || typeof options !== "object") return false;
-  return Object.values(options as Record<string, unknown>).some((x) => typeof x === "string" && ["US", "UK", "AU", "JP"].includes(x.trim().toUpperCase()));
+  return Object.values(options as Record<string, unknown>).some((x) => typeof x === "string" && ["US", "UK", "AU", "JP", "CH"].includes(x.trim().toUpperCase()));
 }
 
 const KEYS: Record<string, string> = {

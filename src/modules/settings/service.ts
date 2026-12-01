@@ -77,7 +77,7 @@ export const catalogSchema = z.object({
   cjKeywords: z.record(z.string(), z.array(z.string().min(2).max(60)).max(20)).default({}),
   /** Prix d'achat CJ minimal et maximal (USD) des produits proposés : en dessous, le transport rend la vente déficitaire. */
   minCostUsd: z.number().min(0).max(1000).default(6),
-  maxCostUsd: z.number().min(1).max(5000).default(80),
+  maxCostUsd: z.number().min(1).max(5000).default(40),
 });
 export type CatalogSettings = z.infer<typeof catalogSchema>;
 
