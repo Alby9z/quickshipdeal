@@ -5,14 +5,15 @@ import { CatalogView, type SearchParams } from "@/components/shop/catalog-view";
 import { PageHeader } from "@/components/ui/misc";
 import { JsonLd, breadcrumbJsonLd } from "@/modules/seo/jsonld";
 import { SubcategoryNav } from "@/components/shop/subcategory-nav";
+import { filledCategoryWhere } from "@/modules/catalog/repository";
 
 async function load(slug: string) {
   return db.category.findFirst({
     where: { slug, isVisible: true },
     include: {
       seo: true,
-      parent: { include: { children: { where: { isVisible: true }, orderBy: { position: "asc" }, select: { id: true, name: true, slug: true } } } },
-      children: { where: { isVisible: true }, orderBy: { position: "asc" }, select: { id: true, name: true, slug: true } },
+      parent: { include: { children: { where: filledCategoryWhere(), orderBy: { position: "asc" }, select: { id: true, name: true, slug: true } } } },
+      children: { where: filledCategoryWhere(), orderBy: { position: "asc" }, select: { id: true, name: true, slug: true } },
     },
   });
 }
