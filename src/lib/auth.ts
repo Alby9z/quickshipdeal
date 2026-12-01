@@ -1,6 +1,8 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { twoFactor } from "better-auth/plugins";
+import { createAuthMiddleware } from "better-auth/api";
 import { db } from "./db";
 import { env, siteUrl } from "./env";
 
@@ -68,6 +70,12 @@ export const auth = betterAuth({
       "/sign-up/email": { window: 60, max: 3 },
       "/request-password-reset": { window: 300, max: 3 },
       "/send-verification-email": { window: 300, max: 3 },
+      // 2FA : 5 essais/minute par IP (le plugin verrouille aussi le compte après échecs répétés).
+      "/two-factor/verify-totp": { window: 60, max: 5 },
+      "/two-factor/verify-backup-code": { window: 60, max: 5 },
+      "/two-factor/enable": { window: 60, max: 5 },
+      "/two-factor/disable": { window: 60, max: 5 },
+      "/two-factor/generate-backup-codes": { window: 300, max: 3 },
     },
   },
   advanced: {
@@ -96,7 +104,35 @@ export const auth = betterAuth({
       },
     },
   },
-  plugins: [nextCookies()],
+  hooks: {
+    // Alerte de sécurité par e-mail quand la 2FA est activée ou désactivée sur un compte.
+    after: createAuthMiddleware(async (ctx) => {
+      const path = ctx.path ?? "";
+      if (path !== "/two-factor/disable" && path !== "/two-factor/verify-totp") return;
+      const session = ctx.context.session;
+      if (!session) return; // vérification lors d'une connexion : pas un changement de réglage
+      const returned = ctx.context.returned as { status?: boolean; token?: string } | Response | undefined;
+      if (!returned || returned instanceof Response || returned instanceof Error) return;
+      const enabledBefore = Boolean((session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled);
+      const event = path === "/two-factor/disable" ? "2fa_disabled" : !enabledBefore ? "2fa_enabled" : null;
+      if (!event) return;
+      const { recordSecurityEvent } = await import("@/modules/auth/security-events");
+      await recordSecurityEvent(session.user.id, event).catch(() => undefined);
+    }),
+  },
+  plugins: [
+    twoFactor({
+      issuer: "QuickShipDeals",
+      // Code à 6 chiffres, période de 30 s (standard Google Authenticator / Authy / 1Password…).
+      totpOptions: { digits: 6, period: 30 },
+      backupCodeOptions: { amount: 10, length: 10, storeBackupCodes: "encrypted" },
+      // Fenêtre de 10 min pour saisir le code après le mot de passe ; appareil de confiance 30 jours.
+      twoFactorCookieMaxAge: 600,
+      trustDeviceMaxAge: 30 * 24 * 3600,
+      accountLockout: { enabled: true, maxFailedAttempts: 10, durationSeconds: 15 * 60 },
+    }),
+    nextCookies(),
+  ],
 });
 
 export type AuthSession = typeof auth.$Infer.Session;

@@ -36,6 +36,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <span className="text-sm font-medium">{user.name}</span>
           <div className="w-36"><SignOutButton /></div>
         </header>
+        {!user.twoFactorEnabled && (
+          <div className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-sm text-amber-900">
+            Votre compte d&apos;administration n&apos;est pas protégé par la double authentification.{" "}
+            <Link href="/compte/profil#securite" className="font-semibold underline">Activer la 2FA</Link>
+          </div>
+        )}
         <main id="contenu" className="p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>

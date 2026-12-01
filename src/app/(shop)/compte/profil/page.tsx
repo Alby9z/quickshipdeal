@@ -1,13 +1,21 @@
 import { requireUser } from "@/modules/auth/session";
+import { getSetting } from "@/modules/settings/service";
+
+async function isTwoFactorRequiredForStaff() {
+  return (await getSetting("security")).adminRequire2fa;
+}
 import { db } from "@/lib/db";
 import { ActionForm } from "@/components/account/forms";
 import { changePasswordAction, deleteAccountAction, updateProfileAction } from "@/actions/customer";
 import { Checkbox, Field, Input } from "@/components/ui/form";
+import { Alert } from "@/components/ui/misc";
+import { TwoFactorSection } from "@/components/account/two-factor";
 
 export const metadata = { title: "Profil et données", robots: { index: false } };
 
-export default async function Page() {
-  const user = await requireUser();
+export default async function Page({ searchParams }: { searchParams: Promise<{ "2fa"?: string }> }) {
+  const user = await requireUser("/compte/profil");
+  const sp = await searchParams;
   const profile = await db.customerProfile.findUnique({ where: { userId: user.id } });
   return (
     <div className="space-y-8">
@@ -31,6 +39,16 @@ export default async function Page() {
             <Field label="Nouveau mot de passe" htmlFor="nxt" hint="10 caractères minimum."><Input id="nxt" name="next" type="password" autoComplete="new-password" required minLength={10} /></Field>
           </div>
         </ActionForm>
+      </section>
+      <section id="securite" className="scroll-mt-24 rounded-2xl border border-line bg-white p-6">
+        <h2 className="mb-4 text-lg font-bold">Double authentification (2FA)</h2>
+        {user.needsTwoFactorSetup && (
+          <Alert tone="warning" title="2FA obligatoire pour l'administration" className="mb-4">
+            {sp["2fa"] === "requis" ? "L'accès à l'administration est bloqué tant que " : "Pour accéder à l'administration, "}
+            la double authentification doit être activée sur ce compte.
+          </Alert>
+        )}
+        <TwoFactorSection enabled={user.twoFactorEnabled} required={user.isStaff && user.needsTwoFactorSetup === false && user.twoFactorEnabled && (await isTwoFactorRequiredForStaff())} />
       </section>
       <section className="rounded-2xl border border-line bg-white p-6">
         <h2 className="text-lg font-bold">Mes données (RGPD)</h2>

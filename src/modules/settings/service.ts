@@ -81,7 +81,17 @@ export const catalogSchema = z.object({
 });
 export type CatalogSettings = z.infer<typeof catalogSchema>;
 
-const schemas = { business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
+/** Sécurité des comptes. */
+export const securitySchema = z.object({
+  /**
+   * Exiger la double authentification pour tout compte de l'équipe (admin, support…).
+   * Désactivé par défaut pour ne bloquer personne : l'administrateur l'active après avoir configuré sa propre 2FA.
+   */
+  adminRequire2fa: z.boolean().default(false),
+});
+export type SecuritySettings = z.infer<typeof securitySchema>;
+
+const schemas = { security: securitySchema, business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
 type Key = keyof typeof schemas;
 type Value<K extends Key> = z.infer<(typeof schemas)[K]>;
 

@@ -154,6 +154,13 @@ export async function getApprovedReviews(productId: string, take = 20) {
 }
 
 /** Produits similaires : même catégorie principale. Produits associés : liens définis par l'admin. */
+/** Produits publiés désignés par leur slug, dans l'ordre demandé (liens d'articles de blog). */
+export async function productCardsBySlugs(slugs: string[]) {
+  if (slugs.length === 0) return [];
+  const rows = await db.product.findMany({ where: { AND: [publicProductWhere(), { slug: { in: slugs } }] }, include: productCardInclude });
+  return slugs.map((s) => rows.find((r) => r.slug === s)).filter((r): r is NonNullable<typeof r> => Boolean(r)).map(toCard);
+}
+
 export async function getRelatedProducts(productId: string, categoryId: string | null, take = 4) {
   const linked = await db.relatedProduct.findMany({
     where: { fromId: productId, to: publicProductWhere() },

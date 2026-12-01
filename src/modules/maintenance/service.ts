@@ -103,3 +103,74 @@ export async function syncTracking() {
   }
   return { skipped: false as const, updated };
 }
+
+/**
+ * Alertes opérationnelles : aucune commande ne doit rester bloquée sans que l'équipe le sache.
+ * Une alerte par commande (ou demande) et par type au maximum toutes les 24 h.
+ */
+export async function operationalAlerts(now = new Date()) {
+  const day = 24 * 3600 * 1000;
+  const since = new Date(now.getTime() - day);
+  let created = 0;
+  async function once(type: string, link: string, n: Omit<Parameters<typeof notifyAdmins>[0], "type" | "link">) {
+    const already = await db.notification.findFirst({ where: { type, link, createdAt: { gte: since } } });
+    if (already) return;
+    await notifyAdmins({ ...n, type, link });
+    created++;
+  }
+
+  // 1. Payée depuis plus de 24 h, mais au moins une ligne non transmise au fournisseur.
+  const notForwarded = await db.order.findMany({
+    where: { status: { in: ["PAID", "CONFIRMED", "SUPPLIER_PROCESSING"] }, paidAt: { lt: new Date(now.getTime() - day) }, items: { some: { supplierOrderRef: null } } },
+    select: { id: true, number: true, paidAt: true },
+    take: 100,
+  });
+  for (const o of notForwarded)
+    await once("order_not_forwarded", `/admin/commandes/${o.id}`, { level: "warning", title: `Commande ${o.number} payée mais non transmise au fournisseur`, body: "Payée depuis plus de 24 h. Transmettez-la (ou annulez et remboursez) pour respecter les délais annoncés." });
+
+  // 2. Transmise au fournisseur depuis plus de 7 jours, toujours sans expédition.
+  const notShipped = await db.order.findMany({
+    where: { status: { in: ["SUPPLIER_ORDERED", "AWAITING_SHIPMENT"] }, updatedAt: { lt: new Date(now.getTime() - 7 * day) }, shipments: { none: {} } },
+    select: { id: true, number: true },
+    take: 100,
+  });
+  for (const o of notShipped)
+    await once("order_not_shipped", `/admin/commandes/${o.id}`, { level: "warning", title: `Commande ${o.number} : aucune expédition après 7 jours`, body: "Relancez le fournisseur et informez le client du délai." });
+
+  // 3. Colis sans nouvelles depuis 10 jours (retard) / non livré 30 jours après expédition (perte probable).
+  const inTransit = await db.shipment.findMany({
+    where: { status: { in: ["SHIPPED", "IN_TRANSIT", "OUT_FOR_DELIVERY"] }, shippedAt: { not: null } },
+    select: { id: true, orderId: true, trackingNumber: true, shippedAt: true, lastEventAt: true, order: { select: { number: true } } },
+    take: 300,
+  });
+  for (const s of inTransit) {
+    const age = now.getTime() - s.shippedAt!.getTime();
+    const quiet = now.getTime() - (s.lastEventAt ?? s.shippedAt!).getTime();
+    if (age > 30 * day)
+      await once("parcel_lost", `/admin/commandes/${s.orderId}`, { level: "error", title: `Colis ${s.trackingNumber} non livré après 30 jours (${s.order.number})`, body: "Perte probable : ouvrir une réclamation transporteur/fournisseur et proposer au client un renvoi ou un remboursement." });
+    else if (quiet > 10 * day)
+      await once("parcel_late", `/admin/commandes/${s.orderId}`, { level: "warning", title: `Colis ${s.trackingNumber} sans nouvelles depuis 10 jours (${s.order.number})`, body: "Retard possible : vérifier le suivi et prévenir le client." });
+  }
+
+  // 4. Rétractations : échéance légale de remboursement (14 jours) proche ou dépassée.
+  const withdrawals = await db.returnRequest.findMany({
+    where: { type: "WITHDRAWAL", status: { in: ["REQUESTED", "IN_REVIEW", "APPROVED", "RECEIVED"] }, createdAt: { lt: new Date(now.getTime() - 10 * day) } },
+    select: { id: true, number: true, createdAt: true },
+    take: 100,
+  });
+  for (const r of withdrawals) {
+    const late = now.getTime() - r.createdAt.getTime() > 14 * day;
+    await once("return_deadline", `/admin/retours/${r.id}`, { level: late ? "error" : "warning", title: `${late ? "Échéance dépassée" : "Échéance dans moins de 4 jours"} : remboursement de la rétractation ${r.number}`, body: "Remboursement légal sous 14 jours après la demande (peut être différé jusqu'à réception du retour)." });
+  }
+
+  // 5. Demandes après-vente sans réponse depuis 48 h.
+  const unanswered = await db.returnRequest.findMany({ where: { status: "REQUESTED", createdAt: { lt: new Date(now.getTime() - 2 * day) } }, select: { id: true, number: true }, take: 100 });
+  for (const r of unanswered)
+    await once("return_unanswered", `/admin/retours/${r.id}`, { level: "warning", title: `Demande ${r.number} sans réponse depuis 48 h`, body: "Passez-la en « En cours d'examen » et répondez au client." });
+
+  // 6. E-mails en échec (fournisseur d'e-mails) dans les dernières 24 h.
+  const failed = await db.emailLog.count({ where: { status: { in: ["FAILED", "BOUNCED"] }, updatedAt: { gte: since } } });
+  if (failed > 0) await once("email_failures", "/admin/emails", { level: "error", title: `${failed} e-mail(s) en échec ces dernières 24 h`, body: "Vérifiez la configuration Resend (domaine, clé) et relancez depuis l'historique des e-mails." });
+
+  return created;
+}

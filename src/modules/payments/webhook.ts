@@ -9,6 +9,7 @@ import { enqueue, QUEUES } from "@/jobs/queues";
 import { orderSummaryForEmail, transitionOrder } from "@/modules/orders/service";
 import { releaseOrder } from "@/modules/checkout/release";
 import { createInvoiceForOrder } from "@/modules/orders/invoice";
+import { markReturnRefunded } from "@/modules/returns/service";
 
 type AfterCommit = (() => Promise<unknown>)[];
 
@@ -209,6 +210,7 @@ async function syncRefund(tx: Tx, r: Stripe.Refund, after: AfterCommit) {
   await tx.payment.updateMany({ where: { orderId: order.id, status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED", "DISPUTED"] } }, data: { status: full ? "REFUNDED" : "PARTIALLY_REFUNDED" } });
   await transitionOrder(tx, order.id, full ? "REFUNDED" : "PARTIALLY_REFUNDED", { message: `Remboursement de ${(refund.amountCents / 100).toFixed(2)} €`, force: true });
   await createInvoiceForOrder(tx, order.id, { creditNoteCents: refund.amountCents });
+  if (refund.returnRequestId) await markReturnRefunded(tx, refund.returnRequestId, refund.amountCents);
   after.push(() =>
     sendEmail({ type: "refund_confirmed", to: order.email, data: { orderNumber: order.number, amountCents: refund!.amountCents }, idempotencyKey: `refund_confirmed:${refund!.id}`, relatedOrderId: order.id }),
   );

@@ -8,7 +8,7 @@ export const ORDER_TONE: Record<OrderStatus, Tone> = {
 };
 export const PAYMENT_LABELS: Record<string, string> = { PENDING: "En attente", SUCCEEDED: "Réussi", FAILED: "Échoué", CANCELLED: "Annulé", REFUNDED: "Remboursé", PARTIALLY_REFUNDED: "Partiellement remboursé", DISPUTED: "Litige" };
 export const REFUND_LABELS: Record<string, string> = { PENDING: "En cours", SUCCEEDED: "Effectué", FAILED: "Échoué", CANCELLED: "Annulé" };
-export const RETURN_LABELS: Record<string, string> = { REQUESTED: "Demandé", APPROVED: "Accepté", REJECTED: "Refusé", RECEIVED: "Reçu", REFUNDED: "Remboursé", CLOSED: "Clos" };
+export const RETURN_LABELS: Record<string, string> = { REQUESTED: "Demandée", IN_REVIEW: "En cours d'examen", APPROVED: "Acceptée", REJECTED: "Refusée", RECEIVED: "Retour reçu", REFUNDED: "Remboursée", CLOSED: "Clôturée" };
 export const TICKET_LABELS: Record<string, string> = { OPEN: "Ouvert", PENDING_CUSTOMER: "En attente client", RESOLVED: "Résolu", CLOSED: "Fermé" };
 export const REVIEW_LABELS: Record<string, string> = { PENDING: "En attente", APPROVED: "Publié", REJECTED: "Refusé" };
 export const EMAIL_STATUS_LABELS: Record<string, string> = { QUEUED: "En file", SENT: "Envoyé", DELIVERED: "Délivré", BOUNCED: "Rejeté", FAILED: "Échec", SKIPPED_NOT_CONFIGURED: "Non envoyé (Resend non configuré)" };

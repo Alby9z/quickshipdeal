@@ -3,6 +3,7 @@
 import { adminAction, str, optStr, bool } from "@/lib/admin-action";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { addReturnMessage, RETURN_STATUS_LABELS, updateReturnStatus } from "@/modules/returns/service";
 import { parseEuros } from "@/lib/money";
 import { siteUrl } from "@/lib/env";
 import { audit } from "@/modules/audit/service";
@@ -115,6 +116,15 @@ export const customerBlockAction = adminAction("customer:write", async (user, f)
   return { message: isBlocked ? "Compte bloqué" : "Compte débloqué", revalidate: [`/admin/clients/${id}`] };
 });
 
+export const customerResetTwoFactorAction = adminAction("customer:write", async (user, f) => {
+  const id = str(f, "userId");
+  if (str(f, "confirm") !== "REINITIALISER") throw new AppError("Tapez REINITIALISER pour confirmer.");
+  if (id === user.id) throw new AppError("Vous ne pouvez pas réinitialiser votre propre 2FA : utilisez vos codes de secours.");
+  const { resetTwoFactorByAdmin } = await import("@/modules/auth/security-events");
+  await resetTwoFactorByAdmin(id, user.id);
+  return { message: "2FA réinitialisée, sessions révoquées, client prévenu par e-mail", revalidate: [`/admin/clients/${id}`] };
+});
+
 export const customerNoteAction = adminAction("customer:write", async (user, f) => {
   const userId = str(f, "userId");
   await db.customerProfile.upsert({ where: { userId }, create: { userId, notesInternal: optStr(f, "notes") }, update: { notesInternal: optStr(f, "notes") } });
@@ -213,10 +223,16 @@ export const moderateReviewAction = adminAction("review:write", async (user, f) 
 export const returnStatusAction = adminAction("return:write", async (user, f) => {
   const id = str(f, "id");
   const status = str(f, "status") as ReturnStatus;
-  const r = await db.returnRequest.update({ where: { id }, data: { status, adminNote: optStr(f, "adminNote") }, include: { order: true } });
-  await audit({ actorId: user.id, action: "return.status", entityType: "ReturnRequest", entityId: id, changes: { status } });
-  if (status === "APPROVED") await sendEmail({ type: "return_approved", to: r.order.email, data: { returnNumber: r.number, orderNumber: r.order.number, instructions: optStr(f, "instructions") }, idempotencyKey: `return-approved:${r.id}`, relatedOrderId: r.orderId });
-  return { message: "Retour mis à jour", revalidate: ["/admin/retours", `/admin/retours/${id}`] };
+  if (!(status in RETURN_STATUS_LABELS)) throw new AppError("Statut invalide");
+  await updateReturnStatus({ id, status, actorId: user.id, message: optStr(f, "message"), internalNote: optStr(f, "internalNote") });
+  return { message: "Demande mise à jour", revalidate: ["/admin/retours", `/admin/retours/${id}`] };
+});
+
+export const returnMessageAdminAction = adminAction("return:write", async (user, f) => {
+  const id = str(f, "id");
+  const r = await db.returnRequest.findUniqueOrThrow({ where: { id }, select: { number: true } });
+  await addReturnMessage({ returnNumber: r.number, authorId: user.id, message: str(f, "message"), fromStaff: true, internal: bool(f, "internal") });
+  return { message: bool(f, "internal") ? "Note interne ajoutée" : "Message envoyé au client", revalidate: [`/admin/retours/${id}`] };
 });
 
 // ─────────── Support ───────────
@@ -243,6 +259,14 @@ export const supportStatusAction = adminAction("support:write", async (user, f) 
 export const retryEmailAction = adminAction("email:read", async (_user, f) => {
   await retryEmail(str(f, "id"));
   return { message: "Nouvel essai lancé", revalidate: ["/admin/emails"] };
+});
+
+export const sendTestEmailsAction = adminAction("settings:write", async (user) => {
+  const { sendTestEmails } = await import("@/modules/emails/diagnostics");
+  const res = await sendTestEmails(user.email);
+  await audit({ actorId: user.id, action: "email.test", entityType: "EmailLog", changes: { to: user.email, count: res.length } });
+  const sent = res.filter((r) => r.status === "SENT").length;
+  return { message: `${sent}/${res.length} e-mails de test acceptés par Resend pour ${user.email}. Vérifiez votre boîte (et les indésirables).`, revalidate: ["/admin/emails"] };
 });
 
 export const saveEmailTemplateAction = adminAction("settings:write", async (user, f) => {

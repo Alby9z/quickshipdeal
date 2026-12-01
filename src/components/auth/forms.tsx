@@ -20,6 +20,16 @@ export function SignInForm({ emailReady = true }: { emailReady?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [needsVerify, setNeedsVerify] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [twoFactor, setTwoFactor] = useState(false);
+
+  async function finish() {
+    const r = await afterSignInAction();
+    router.push(safeNext(sp.get("next")) ?? (r.isStaff ? "/admin" : "/compte"));
+    router.refresh();
+  }
+
+  if (twoFactor) return <TwoFactorChallenge onDone={finish} onCancel={() => setTwoFactor(false)} />;
+
   return (
     <form
       className="space-y-4"
@@ -29,16 +39,20 @@ export function SignInForm({ emailReady = true }: { emailReady?: boolean }) {
         setLoading(true);
         setError(null);
         const email = String(fd.get("email"));
-        const { error } = await authClient.signIn.email({ email, password: String(fd.get("password")), rememberMe: fd.get("remember") === "on" });
+        const { data, error } = await authClient.signIn.email({ email, password: String(fd.get("password")), rememberMe: fd.get("remember") === "on" });
         if (error) {
           setLoading(false);
           if (error.status === 403) setNeedsVerify(email);
           else setError(error.status === 429 ? "Trop de tentatives. Patientez une minute." : "E-mail ou mot de passe incorrect.");
           return;
         }
-        const r = await afterSignInAction();
-        router.push(safeNext(sp.get("next")) ?? (r.isStaff ? "/admin" : "/compte"));
-        router.refresh();
+        // Compte protégé par la double authentification : le mot de passe ne suffit pas.
+        if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+          setLoading(false);
+          setTwoFactor(true);
+          return;
+        }
+        await finish();
       }}
     >
       <Field label="E-mail" htmlFor="email"><Input id="email" name="email" type="email" autoComplete="email" required /></Field>
@@ -57,6 +71,68 @@ export function SignInForm({ emailReady = true }: { emailReady?: boolean }) {
       )}
       <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="animate-spin" />}Se connecter</Button>
       <p className="text-center text-sm text-muted">Pas encore de compte ? <Link href="/inscription" className="font-semibold text-electric-500">Créer un compte</Link></p>
+    </form>
+  );
+}
+
+/** Deuxième étape de connexion : code TOTP à 6 chiffres, ou code de secours. */
+function TwoFactorChallenge({ onDone, onCancel }: { onDone: () => Promise<void>; onCancel: () => void }) {
+  const [mode, setMode] = useState<"totp" | "backup">("totp");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  return (
+    <form
+      className="space-y-4"
+      data-testid="two-factor-challenge"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        const code = String(fd.get("code") ?? "").replace(/\s+/g, "");
+        const trustDevice = fd.get("trust") === "on";
+        setLoading(true);
+        setError(null);
+        const { error } =
+          mode === "totp"
+            ? await authClient.twoFactor.verifyTotp({ code, trustDevice })
+            : await authClient.twoFactor.verifyBackupCode({ code, trustDevice });
+        if (error) {
+          setLoading(false);
+          setError(
+            error.status === 429
+              ? "Trop de tentatives. Patientez quelques minutes."
+              : error.status === 401 && /expired|invalid two factor cookie/i.test(error.message ?? "")
+                ? "La vérification a expiré. Reconnectez-vous."
+                : mode === "totp" ? "Code incorrect ou expiré." : "Code de secours incorrect ou déjà utilisé.",
+          );
+          return;
+        }
+        await onDone();
+      }}
+    >
+      <Alert tone="info" title="Double authentification">
+        {mode === "totp"
+          ? "Saisissez le code à 6 chiffres affiché par votre application d'authentification."
+          : "Saisissez l'un de vos codes de secours. Chaque code n'est utilisable qu'une seule fois."}
+      </Alert>
+      {mode === "totp" ? (
+        <Field label="Code à 6 chiffres" htmlFor="code">
+          <Input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required autoFocus />
+        </Field>
+      ) : (
+        <Field label="Code de secours" htmlFor="code">
+          <Input id="code" name="code" autoComplete="off" required minLength={6} maxLength={32} autoFocus />
+        </Field>
+      )}
+      <Checkbox name="trust" label="Faire confiance à cet appareil pendant 30 jours" />
+      {error && <Alert tone="error">{error}</Alert>}
+      <Button type="submit" className="w-full" disabled={loading}>{loading && <Loader2 className="animate-spin" />}Vérifier</Button>
+      <div className="flex flex-wrap justify-between gap-2 text-sm">
+        <button type="button" className="font-medium text-electric-500" onClick={() => { setError(null); setMode(mode === "totp" ? "backup" : "totp"); }}>
+          {mode === "totp" ? "Utiliser un code de secours" : "Utiliser l'application d'authentification"}
+        </button>
+        <button type="button" className="text-muted" onClick={onCancel}>Retour</button>
+      </div>
+      <p className="text-xs text-muted">Téléphone perdu et plus de codes de secours ? <Link href="/contact" className="underline">Contactez le support</Link> : votre identité sera vérifiée avant toute réinitialisation.</p>
     </form>
   );
 }

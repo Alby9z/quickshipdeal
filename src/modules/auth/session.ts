@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ForbiddenError } from "@/lib/errors";
+import { getSetting } from "@/modules/settings/service";
 import type { PermissionKey } from "./permissions";
 
 export type CurrentUser = {
@@ -15,6 +16,9 @@ export type CurrentUser = {
   roles: string[];
   permissions: Set<PermissionKey>;
   isStaff: boolean;
+  twoFactorEnabled: boolean;
+  /** Compte équipe sans 2FA alors que la 2FA est exigée : aucune permission tant qu'elle n'est pas activée. */
+  needsTwoFactorSetup: boolean;
 };
 
 /** Utilisateur courant avec rôles et permissions (une seule requête par rendu). */
@@ -27,8 +31,11 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   });
   if (!user || user.deletedAt || user.isBlocked) return null;
   const roles = user.roles.map((r) => r.role.key);
+  const isStaff = roles.some((r) => r !== "CUSTOMER");
+  const twoFactorEnabled = Boolean(user.twoFactorEnabled);
+  const needsTwoFactorSetup = isStaff && !twoFactorEnabled && (await getSetting("security").catch(() => ({ adminRequire2fa: false }))).adminRequire2fa;
   const permissions = new Set<PermissionKey>(
-    user.roles.flatMap((r) => r.role.permissions.map((p) => p.permission.key as PermissionKey)),
+    needsTwoFactorSetup ? [] : user.roles.flatMap((r) => r.role.permissions.map((p) => p.permission.key as PermissionKey)),
   );
   return {
     id: user.id,
@@ -37,7 +44,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     emailVerified: user.emailVerified,
     roles,
     permissions,
-    isStaff: roles.some((r) => r !== "CUSTOMER"),
+    isStaff,
+    twoFactorEnabled,
+    needsTwoFactorSetup,
   };
 });
 
@@ -52,6 +61,7 @@ export async function requireStaff(permission?: PermissionKey) {
   const user = await getCurrentUser();
   if (!user) redirect("/connexion?next=/admin");
   if (!user.isStaff) redirect("/");
+  if (user.needsTwoFactorSetup) redirect("/compte/profil?2fa=requis#securite");
   if (permission && !user.permissions.has(permission)) throw new ForbiddenError("Permission insuffisante : " + permission);
   return user;
 }

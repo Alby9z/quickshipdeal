@@ -1,10 +1,6 @@
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { audit } from "@/modules/audit/service";
-import { nextReturnNumber } from "@/modules/orders/numbering";
-import { sendEmail } from "@/modules/emails/service";
-import { transitionOrder } from "@/modules/orders/service";
-import { getSetting } from "@/modules/settings/service";
 
 /** Export RGPD (droit d'accès / portabilité) : toutes les données personnelles du compte. */
 export async function exportUserData(userId: string) {
@@ -50,27 +46,8 @@ export async function anonymizeUser(userId: string, actorId: string) {
   });
 }
 
-/** Demande de retour (rétractation ou réclamation) par le client. */
-export async function createReturnRequest(args: { userId: string | null; orderId: string; items: { orderItemId: string; quantity: number }[]; reason: string; details?: string; isWithdrawal: boolean }) {
-  const store = await getSetting("store");
-  const order = await db.order.findUniqueOrThrow({ where: { id: args.orderId }, include: { items: true, shipments: true } });
-  if (args.userId && order.userId !== args.userId) throw new AppError("Commande introuvable.");
-  if (!["DELIVERED", "PARTIALLY_REFUNDED", "SHIPPED", "IN_TRANSIT", "DELIVERY_FAILED"].includes(order.status)) throw new AppError("Cette commande ne peut pas faire l'objet d'un retour pour le moment.");
-  const deliveredAt = order.shipments.find((s) => s.deliveredAt)?.deliveredAt;
-  if (args.isWithdrawal && deliveredAt && Date.now() - deliveredAt.getTime() > store.returnWindowDays * 24 * 3600 * 1000)
-    throw new AppError(`Le délai de rétractation de ${store.returnWindowDays} jours est dépassé. Vous pouvez toutefois faire une réclamation au titre de la garantie légale.`);
-  const valid = args.items.filter((i) => order.items.some((oi) => oi.id === i.orderItemId && i.quantity > 0 && i.quantity <= oi.quantity));
-  if (valid.length === 0) throw new AppError("Sélectionnez au moins un article.");
-  const rr = await db.$transaction(async (tx) => {
-    const r = await tx.returnRequest.create({
-      data: { number: await nextReturnNumber(tx), orderId: order.id, userId: args.userId, reason: args.reason, details: args.details, items: valid, isWithdrawal: args.isWithdrawal },
-    });
-    if (order.status === "DELIVERED") await transitionOrder(tx, order.id, "RETURN_REQUESTED", { actorId: args.userId, message: `Demande de retour ${r.number}` });
-    return r;
-  });
-  await sendEmail({ type: "return_received", to: order.email, data: { returnNumber: rr.number, orderNumber: order.number }, idempotencyKey: `return_received:${rr.id}`, relatedOrderId: order.id });
-  return rr;
-}
+/** Demande après-vente : voir modules/returns/service.ts. */
+export { createReturnRequest } from "@/modules/returns/service";
 
 /** Avis client : uniquement sur un article livré, une fois par ligne de commande, modéré avant publication. */
 export async function submitReview(args: { userId: string; orderItemId: string; rating: number; title?: string; body: string }) {
