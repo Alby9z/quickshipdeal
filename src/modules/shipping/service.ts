@@ -26,7 +26,7 @@ export const SHIPMENT_STATUS_LABELS: Record<ShipmentStatus, string> = {
 };
 
 /** Enregistre une expédition (saisie manuelle du transporteur et du numéro de suivi). */
-export async function createShipment(args: { orderId: string; carrierId: string; trackingNumber: string; shippedAt?: Date; actorId: string }) {
+export async function createShipment(args: { orderId: string; carrierId: string; trackingNumber: string; shippedAt?: Date; actorId: string | null; source?: string }) {
   const tracking = args.trackingNumber.trim();
   if (!/^[A-Za-z0-9-]{4,40}$/.test(tracking)) throw new AppError("Numéro de suivi invalide.");
   const carrier = await db.carrier.findUnique({ where: { id: args.carrierId } });
@@ -40,7 +40,7 @@ export async function createShipment(args: { orderId: string; carrierId: string;
         trackingNumber: tracking,
         trackingUrl: carrierTrackingUrl(carrier.trackingUrlTemplate, tracking),
         status: "SHIPPED",
-        source: "manual",
+        source: args.source ?? "manual",
         shippedAt: args.shippedAt ?? new Date(),
       },
     });
