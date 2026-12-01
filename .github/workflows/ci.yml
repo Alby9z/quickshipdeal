@@ -53,6 +53,9 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Tests E2E
         run: npx playwright test
+      - name: Contexte des échecs E2E
+        if: failure()
+        run: for f in test-results/*/error-context.md; do echo "== $f"; sed -n '1,80p' "$f"; done
       - name: Audit des dépendances
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
