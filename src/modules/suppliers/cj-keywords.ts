@@ -5,7 +5,7 @@
  * L'administrateur peut les modifier dans Administration → Catégories (réglage « catalog »).
  */
 export const DEFAULT_CJ_KEYWORDS: Record<string, string[]> = {
-  "animaux-chiens": ["dog harness", "dog leash", "dog collar", "dog raincoat", "dog chew toy", "dog training"],
+  "animaux-chiens": ["dog vest harness", "dog leash", "dog collar", "dog raincoat", "dog chew toy", "dog training"],
   "animaux-chats": ["cat toy", "cat scratcher", "cat tunnel", "cat teaser", "cat window hammock", "cat collar"],
   "animaux-accessoires-et-jouets": ["pet toy", "interactive pet toy", "pet puzzle feeder", "squeaky toy pet", "pet ball launcher"],
   "animaux-couchages-et-confort": ["pet bed", "dog bed", "cat bed", "pet blanket", "pet cushion", "pet mat"],
@@ -16,7 +16,7 @@ export const DEFAULT_CJ_KEYWORDS: Record<string, string[]> = {
   "sport-accessoires-de-sport": ["sports water bottle", "sport armband phone", "sweatband", "gym bag", "skipping rope", "knee support"],
   "sport-randonnee-et-camping": ["camping lantern", "hiking backpack", "camping hammock", "camping cookware", "tent light", "trekking pole"],
   "sport-activites-exterieures": ["camping hammock", "fishing lure", "binoculars", "picnic blanket", "outdoor multitool", "frisbee"],
-  "sport-cyclisme-et-mobilite": ["bike light", "bicycle phone holder", "bike lock", "bicycle bag", "bike tail light", "cycling gloves"],
+  "sport-cyclisme-et-mobilite": ["bike light", "bicycle phone holder", "bike lock", "bicycle bag", "bike tail light", "bike bottle holder"],
   "sport-loisirs-et-detente": ["board game", "playing cards", "jigsaw puzzle adult", "harmonica", "magic cube", "diamond painting", "ukulele accessories"],
   "maison-decoration-interieure": ["wall decor", "artificial plant", "vase decor", "photo frame", "candle holder", "decorative pillow cover"],
   "maison-rangement-et-organisation": ["storage box", "drawer organizer", "closet organizer", "storage basket", "cable organizer box", "shoe rack"],
