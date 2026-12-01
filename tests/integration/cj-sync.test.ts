@@ -4,6 +4,7 @@ import { resetDb } from "./helpers";
 import { importCjProduct } from "@/modules/suppliers/cj-import";
 import { bestAvailability, syncCjProducts } from "@/modules/suppliers/cj-sync";
 import type { CjProductDetail } from "@/integrations/cj/catalog";
+import { CjApiError } from "@/integrations/cj/client";
 
 // Clé factice pour que l'adaptateur CJ se dise configuré ; aucun appel réseau (fetchProduct est simulé).
 process.env.CJ_API_KEY = "CJ0000000@api@test-key";
@@ -74,6 +75,29 @@ describe("synchronisation des produits CJ", () => {
     expect(r).toMatchObject({ status: "done", errors: 0 });
     const v = await db.productVariant.findMany({ where: { productId }, orderBy: { position: "asc" } });
     expect(v.map((x) => x.availability)).toEqual(["IN_STOCK", "DISCONTINUED"]);
+  });
+
+  it("retente une erreur passagère de CJ (délai, limite de fréquence) avant d'abandonner", async () => {
+    await importCjProduct(supplierId, "PID-1", undefined, detail());
+    let calls = 0;
+    const r = await syncCjProducts({
+      retryDelayMs: 1,
+      fetchProduct: async () => {
+        calls++;
+        if (calls === 1) throw new CjApiError("CJ injoignable : timeout");
+        return detail();
+      },
+    });
+    expect(calls).toBe(2);
+    expect(r).toMatchObject({ status: "done", errors: 0, updated: 2 });
+  });
+
+  it("prévient l'administrateur quand un produit en ligne devient indisponible chez CJ", async () => {
+    const { productId } = await importCjProduct(supplierId, "PID-1", undefined, detail());
+    await db.product.update({ where: { id: productId }, data: { status: "PUBLISHED" } });
+    await syncCjProducts({ fetchProduct: async () => detail({ variants: detail().variants.map((v) => ({ ...v, inventory: 0 })) }) });
+    expect((await db.product.findUniqueOrThrow({ where: { id: productId } })).availability).toBe("OUT_OF_STOCK");
+    expect(await db.notification.count({ where: { type: "supplier_product_unavailable" } })).toBe(1);
   });
 
   it("n'invente rien quand CJ ne répond pas : valeurs conservées, échec journalisé", async () => {
