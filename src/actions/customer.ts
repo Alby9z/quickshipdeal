@@ -8,6 +8,8 @@ import { toActionError, type ActionResult } from "@/lib/errors";
 import { requireUser } from "@/modules/auth/session";
 import { addressSchema } from "@/modules/checkout/schemas";
 import { anonymizeUser, createReturnRequest, submitReview } from "@/modules/customers/service";
+import { addReturnMessage } from "@/modules/returns/service";
+import { ReturnType } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 
@@ -87,16 +89,28 @@ export async function requestReturnAction(_: unknown, form: FormData): Promise<A
     const user = await requireUser();
     const orderId = z.string().parse(form.get("orderId"));
     const items = form.getAll("item").map(String).map((id) => ({ orderItemId: id, quantity: Number(form.get(`qty-${id}`) ?? 1) }));
+    const type = z.nativeEnum(ReturnType, { errorMap: () => ({ message: "Choisissez le type de demande." }) }).parse(form.get("type"));
     const r = await createReturnRequest({
       userId: user.id,
       orderId,
+      type,
       items,
-      reason: z.string().trim().min(3).max(200).parse(form.get("reason")),
       details: String(form.get("details") ?? "").slice(0, 2000) || undefined,
-      isWithdrawal: form.get("withdrawal") === "on",
     });
     revalidatePath("/compte/retours");
-    return { ok: true, message: `Demande ${r.number} enregistrée.` };
+    return { ok: true, message: `Demande ${r.number} enregistrée. Suivez-la dans « Mes retours ».` };
+  } catch (e) {
+    return toActionError(e);
+  }
+}
+
+export async function returnMessageAction(_: unknown, form: FormData): Promise<ActionResult> {
+  try {
+    const user = await requireUser();
+    const returnNumber = z.string().min(1).max(40).parse(form.get("returnNumber"));
+    await addReturnMessage({ returnNumber, authorId: user.id, message: String(form.get("message") ?? ""), fromStaff: false });
+    revalidatePath(`/compte/retours/${returnNumber}`);
+    return { ok: true, message: "Message envoyé à notre équipe." };
   } catch (e) {
     return toActionError(e);
   }

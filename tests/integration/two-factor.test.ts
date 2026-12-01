@@ -20,12 +20,12 @@ const ORIGIN = "http://localhost:3000";
 function cookieHeader(res: Response, previous = "") {
   const jar = new Map<string, string>();
   for (const part of previous.split("; ").filter(Boolean)) {
-    const [k, ...v] = part.split("=");
+    const [k = "", ...v] = part.split("=");
     jar.set(k, v.join("="));
   }
   for (const c of res.headers.getSetCookie()) {
-    const [pair, ...attrs] = c.split(";");
-    const [k, ...v] = pair.split("=");
+    const [pair = "", ...attrs] = c.split(";");
+    const [k = "", ...v] = pair.split("=");
     const expired = attrs.some((a) => /max-age=0\b/i.test(a.trim()));
     if (expired || v.join("=") === "") jar.delete(k.trim());
     else jar.set(k.trim(), v.join("="));
@@ -118,10 +118,10 @@ describe("2FA clients", () => {
     await createVerifiedUser("secours@example.test");
     const { backupCodes } = await enable2fa("secours@example.test");
     const a = await signIn("secours@example.test");
-    const ok = await auth.api.verifyBackupCode({ body: { code: backupCodes[0] }, headers: req(a.cookie), asResponse: true });
+    const ok = await auth.api.verifyBackupCode({ body: { code: backupCodes[0]! }, headers: req(a.cookie), asResponse: true });
     expect(ok.status).toBe(200);
     const b = await signIn("secours@example.test");
-    await expect(auth.api.verifyBackupCode({ body: { code: backupCodes[0] }, headers: req(b.cookie) })).rejects.toThrow();
+    await expect(auth.api.verifyBackupCode({ body: { code: backupCodes[0]! }, headers: req(b.cookie) })).rejects.toThrow();
   });
 
   it("sans le cookie de la 1re étape, un code valide ne donne pas accès", async () => {

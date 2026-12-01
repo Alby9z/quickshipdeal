@@ -3,6 +3,7 @@
 import { adminAction, str, optStr, bool } from "@/lib/admin-action";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { addReturnMessage, RETURN_STATUS_LABELS, updateReturnStatus } from "@/modules/returns/service";
 import { parseEuros } from "@/lib/money";
 import { siteUrl } from "@/lib/env";
 import { audit } from "@/modules/audit/service";
@@ -222,10 +223,16 @@ export const moderateReviewAction = adminAction("review:write", async (user, f) 
 export const returnStatusAction = adminAction("return:write", async (user, f) => {
   const id = str(f, "id");
   const status = str(f, "status") as ReturnStatus;
-  const r = await db.returnRequest.update({ where: { id }, data: { status, adminNote: optStr(f, "adminNote") }, include: { order: true } });
-  await audit({ actorId: user.id, action: "return.status", entityType: "ReturnRequest", entityId: id, changes: { status } });
-  if (status === "APPROVED") await sendEmail({ type: "return_approved", to: r.order.email, data: { returnNumber: r.number, orderNumber: r.order.number, instructions: optStr(f, "instructions") }, idempotencyKey: `return-approved:${r.id}`, relatedOrderId: r.orderId });
-  return { message: "Retour mis à jour", revalidate: ["/admin/retours", `/admin/retours/${id}`] };
+  if (!(status in RETURN_STATUS_LABELS)) throw new AppError("Statut invalide");
+  await updateReturnStatus({ id, status, actorId: user.id, message: optStr(f, "message"), internalNote: optStr(f, "internalNote") });
+  return { message: "Demande mise à jour", revalidate: ["/admin/retours", `/admin/retours/${id}`] };
+});
+
+export const returnMessageAdminAction = adminAction("return:write", async (user, f) => {
+  const id = str(f, "id");
+  const r = await db.returnRequest.findUniqueOrThrow({ where: { id }, select: { number: true } });
+  await addReturnMessage({ returnNumber: r.number, authorId: user.id, message: str(f, "message"), fromStaff: true, internal: bool(f, "internal") });
+  return { message: bool(f, "internal") ? "Note interne ajoutée" : "Message envoyé au client", revalidate: [`/admin/retours/${id}`] };
 });
 
 // ─────────── Support ───────────

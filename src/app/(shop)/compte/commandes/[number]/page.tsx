@@ -5,47 +5,45 @@ import { db } from "@/lib/db";
 import { OrderDetail } from "@/components/shop/order-detail";
 import { ActionForm } from "@/components/account/forms";
 import { requestReturnAction, submitReviewAction } from "@/actions/customer";
-import { Field, Input, Select, Textarea, Checkbox } from "@/components/ui/form";
+import { Field, Input, Select, Textarea } from "@/components/ui/form";
+import { ALLOWED_ORDER_STATUSES, RETURN_TYPE_LABELS } from "@/modules/returns/service";
+import type { ReturnType } from "@prisma/client";
 
 export const metadata = { title: "Détail de commande", robots: { index: false } };
 
 export default async function Page({ params }: { params: Promise<{ number: string }> }) {
-  const user = await requireUser();
+  const user = await requireUser("/compte/commandes");
   const order = await findOrderForUser(user.id, (await params).number);
   if (!order) notFound();
-  const canReturn = ["DELIVERED", "SHIPPED", "IN_TRANSIT", "PARTIALLY_REFUNDED", "DELIVERY_FAILED"].includes(order.status);
+  const returnTypes = (Object.keys(ALLOWED_ORDER_STATUSES) as ReturnType[]).filter((t) => t !== "OTHER" && ALLOWED_ORDER_STATUSES[t].includes(order.status));
   const canReview = ["DELIVERED", "RETURN_REQUESTED", "RETURN_RECEIVED", "PARTIALLY_REFUNDED"].includes(order.status);
   const reviews = canReview ? await db.review.findMany({ where: { orderItemId: { in: order.items.map((i) => i.id) } } }) : [];
   return (
     <div className="space-y-8">
       <OrderDetail order={order} invoiceBase="/compte/factures" />
-      {canReturn && (
-        <details className="rounded-2xl border border-line bg-white p-6">
-          <summary className="cursor-pointer text-lg font-bold">Demander un retour</summary>
+      {returnTypes.length > 0 && (
+        <details className="rounded-2xl border border-line bg-white p-6" id="retour">
+          <summary className="cursor-pointer text-lg font-bold">Un problème ? Retour, réclamation ou annulation</summary>
           <ActionForm action={requestReturnAction} submit="Envoyer la demande" className="mt-4 space-y-4">
             <input type="hidden" name="orderId" value={order.id} />
+            <Field label="Type de demande" htmlFor="type">
+              <Select id="type" name="type" required defaultValue="">
+                <option value="" disabled>Choisir…</option>
+                {returnTypes.map((t) => <option key={t} value={t}>{RETURN_TYPE_LABELS[t]}</option>)}
+              </Select>
+            </Field>
             <fieldset className="space-y-2">
-              <legend className="mb-1 text-sm font-medium">Articles concernés</legend>
+              <legend className="mb-1 text-sm font-medium">Articles concernés <span className="font-normal text-muted">(ignoré pour une annulation ou un colis non reçu : toute la commande)</span></legend>
               {order.items.map((i) => (
                 <div key={i.id} className="flex items-center gap-3 text-sm">
-                  <input type="checkbox" name="item" value={i.id} id={`it-${i.id}`} className="accent-orange-500" />
+                  <input type="checkbox" name="item" value={i.id} id={`it-${i.id}`} className="size-5 accent-orange-500" />
                   <label htmlFor={`it-${i.id}`} className="flex-1">{i.productName}{i.variantName ? ` (${i.variantName})` : ""}</label>
-                  <input type="number" name={`qty-${i.id}`} min={1} max={i.quantity} defaultValue={i.quantity} aria-label="Quantité" className="h-9 w-16 rounded-lg border border-line px-2" />
+                  <input type="number" name={`qty-${i.id}`} min={1} max={i.quantity} defaultValue={i.quantity} aria-label="Quantité" className="h-10 w-16 rounded-lg border border-line px-2" />
                 </div>
               ))}
             </fieldset>
-            <Field label="Motif" htmlFor="reason">
-              <Select id="reason" name="reason" required>
-                <option value="Changement d'avis (rétractation)">Changement d&apos;avis (rétractation)</option>
-                <option value="Produit défectueux">Produit défectueux</option>
-                <option value="Produit non conforme">Produit non conforme à la description</option>
-                <option value="Colis endommagé">Colis endommagé</option>
-                <option value="Erreur de produit">Erreur de produit</option>
-                <option value="Autre">Autre</option>
-              </Select>
-            </Field>
-            <Field label="Précisions" htmlFor="details"><Textarea id="details" name="details" rows={3} /></Field>
-            <Checkbox name="withdrawal" label="J'exerce mon droit de rétractation (14 jours)." />
+            <Field label="Description du problème" htmlFor="details" hint="Obligatoire sauf rétractation / annulation / colis non reçu. Joignez vos photos en répondant à l'e-mail de confirmation."><Textarea id="details" name="details" rows={3} maxLength={2000} /></Field>
+            <p className="text-xs text-muted">Rétractation : 14 jours après réception, sans motif. Produit défectueux ou non conforme : garantie légale de conformité de 2 ans.</p>
           </ActionForm>
         </details>
       )}

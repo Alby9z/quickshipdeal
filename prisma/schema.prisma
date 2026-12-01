@@ -49,6 +49,7 @@ model User {
   blogPosts       BlogPost[]
   recentlyViewed  RecentlyViewed[]
   supportMessages SupportMessage[]
+  returnEvents    ReturnEvent[]
 
   @@index([createdAt])
   @@map("user")
@@ -965,6 +966,7 @@ model Review {
 
 enum ReturnStatus {
   REQUESTED
+  IN_REVIEW
   APPROVED
   REJECTED
   RECEIVED
@@ -984,12 +986,45 @@ model ReturnRequest {
   items       Json // [{orderItemId, quantity}]
   status      ReturnStatus @default(REQUESTED)
   isWithdrawal Boolean     @default(false) // exercice du droit de rétractation
+  type        ReturnType   @default(OTHER)
   adminNote   String?
+  closedAt    DateTime?
+  events      ReturnEvent[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
   @@index([orderId])
   @@index([status])
+}
+
+/// Nature de la demande après-vente.
+enum ReturnType {
+  WITHDRAWAL // rétractation (14 jours, sans motif)
+  DAMAGED // produit endommagé au transport
+  DEFECTIVE // produit défectueux (garantie légale de conformité)
+  NOT_AS_DESCRIBED // non conforme à la description
+  WRONG_ITEM // erreur de produit
+  NOT_RECEIVED // colis non reçu / perdu
+  DELIVERY_REFUSED // livraison refusée / colis retourné à l'expéditeur
+  CANCELLATION // annulation avant expédition
+  OTHER
+}
+
+/// Historique d'une demande après-vente : changements de statut, messages client/équipe, notes internes.
+model ReturnEvent {
+  id              String        @id @default(cuid())
+  returnRequestId String
+  returnRequest   ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  authorId        String?
+  author          User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  fromStaff       Boolean       @default(false)
+  fromStatus      ReturnStatus?
+  toStatus        ReturnStatus?
+  message         String?
+  isInternal      Boolean       @default(false) // note interne : jamais visible du client
+  createdAt       DateTime      @default(now())
+
+  @@index([returnRequestId, createdAt])
 }
 
 enum TicketStatus {
