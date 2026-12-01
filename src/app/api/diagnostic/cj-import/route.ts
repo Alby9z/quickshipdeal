@@ -99,6 +99,24 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, started: true, pending: pending.length });
     }
 
+    if (action === "texts") {
+      // Textes CJ réels (anglais) des produits importés, pour rédiger les fiches françaises sans rien inventer.
+      const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
+      const limit = Math.min(Math.max(1, Number(params.get("limit") ?? 10) || 10), 25);
+      const max = Math.min(Math.max(100, Number(params.get("chars") ?? 900) || 900), 3000);
+      const rows = await db.product.findMany({
+        where: { supplierId: supplier.id, deletedAt: null },
+        orderBy: { createdAt: "asc" },
+        skip: offset,
+        take: limit,
+        select: { supplierReference: true, name: true, description: true, priceCents: true, weightGrams: true, variants: { select: { name: true }, take: 12 } },
+      });
+      return NextResponse.json({
+        ok: true,
+        items: rows.map((p) => ({ pid: p.supplierReference, name: p.name, price: p.priceCents, g: p.weightGrams, variants: p.variants.map((v) => v.name), text: (p.description ?? "").replace(/\s+/g, " ").slice(0, max) })),
+      });
+    }
+
     if (action === "log") {
       const done = await curatedOutcomes(supplier.id);
       const lines = CJ_SELECTION.map((e) => {
