@@ -12,7 +12,30 @@ export const maxDuration = 60;
 
 export async function GET(req: Request) {
   if (process.env.VERCEL_ENV !== "preview") return new NextResponse("Not found", { status: 404 });
-  const keyword = new URL(req.url).searchParams.get("q") ?? undefined;
+  const params = new URL(req.url).searchParams;
+  const keyword = params.get("q") ?? undefined;
+  // Mode « candidats » (lecture seule) : pour chaque mot-clé séparé par « | », les produits CJ
+  // les plus repris par les boutiques (listedNum), avec prix, stock et catégorie CJ.
+  const many = params.get("candidates");
+  if (many) {
+    const size = Math.min(Number(params.get("size") ?? 30) || 30, 50);
+    const out: Record<string, unknown> = {};
+    for (const kw of many.split("|").map((k) => k.trim()).filter(Boolean).slice(0, 12)) {
+      try {
+        const raw = await cjRequest<{ totalRecords?: number; content?: { productList?: Record<string, unknown>[] }[] }>("/product/listV2", { query: { keyWord: kw, page: 1, size } });
+        const list = (raw?.content ?? []).flatMap((c) => c.productList ?? []);
+        out[kw] = {
+          total: raw?.totalRecords ?? null,
+          items: list
+            .map((p) => ({ pid: p.id, name: p.nameEn, usd: p.sellPrice, listed: Number(p.listedNum ?? 0), stock: p.warehouseInventoryNum ?? p.totalVerifiedInventory ?? null, cat: [p.oneCategoryName, p.twoCategoryName, p.threeCategoryName].filter(Boolean).join(" › "), img: Boolean(p.bigImage) }))
+            .sort((a, b) => b.listed - a.listed),
+        };
+      } catch (e) {
+        out[kw] = { ok: false, error: e instanceof CjApiError ? { code: e.code ?? null, message: e.message } : String((e as Error).message) };
+      }
+    }
+    return NextResponse.json({ ok: true, candidates: out });
+  }
   const steps: Record<string, unknown> = {};
   const fail = (step: string, e: unknown) => ({ ok: false, step, error: e instanceof CjApiError ? { code: e.code ?? null, message: e.message } : String((e as Error).message) });
   try {
