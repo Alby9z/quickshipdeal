@@ -236,6 +236,7 @@ model Product {
   currency          String             @default("EUR")
   availability      AvailabilityStatus @default(IN_STOCK)
   trackInventory    Boolean            @default(true)
+  isFeatured        Boolean            @default(false) // « Notre sélection » (produits recommandés)
   weightGrams       Int?
   lengthMm          Int?
   widthMm           Int?
@@ -282,6 +283,7 @@ model Product {
   @@index([priceCents])
   @@index([salesCount])
   @@index([supplierId])
+  @@index([isFeatured])
 }
 
 model ProductVariant {
