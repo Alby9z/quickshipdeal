@@ -20,6 +20,7 @@ export async function GET(req: Request) {
     const token = await cjTokenInfo();
     steps.auth = { ok: true, accountId: token?.accountId ?? null, tokenExpiresAt: token?.accessTokenExpiresAt ?? null };
     steps.categories = { level1: cats.filter((c) => c.level === 1).map((c) => c.name), level3Count: cats.filter((c) => c.level === 3).length };
+    if (new URL(req.url).searchParams.has("tree")) return NextResponse.json({ ok: true, ...steps, tree: cats.filter((c) => c.level >= 2).map((c) => c.path) });
   } catch (e) {
     return NextResponse.json({ ...steps, ...fail("auth/categories", e) });
   }
