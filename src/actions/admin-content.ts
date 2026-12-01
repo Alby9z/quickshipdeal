@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { slugify } from "@/lib/utils";
 import { audit } from "@/modules/audit/service";
-import { businessSchema, taxSchema, storeSchema, securitySchema, setSetting } from "@/modules/settings/service";
+import { businessSchema, taxSchema, storeSchema, securitySchema, setSetting, getSetting } from "@/modules/settings/service";
 import { ROLES, type PermissionKey } from "@/modules/auth/permissions";
 import type { ContentStatus } from "@prisma/client";
 
@@ -73,6 +73,25 @@ export const savePageAction = adminAction("content:write", async (user, f) => {
   await db.page.update({ where: { id }, data: { title: str(f, "title") || page.title, content, status, seoId, needsLegalReview: page.needsLegalReview && !legalReviewed } });
   await audit({ actorId: user.id, action: "page.update", entityType: "Page", entityId: id, changes: { status, legalReviewed } });
   return { message: "Page enregistrée", revalidate: ["/admin/pages", `/${page.slug}`, "/"] };
+});
+
+/** Remplace le contenu d'une page juridique NON publiée par le projet complet pré-rempli (reste en brouillon). */
+export const loadLegalDraftAction = adminAction("content:write", async (user, f) => {
+  const id = str(f, "id");
+  const page = await db.page.findUniqueOrThrow({ where: { id } });
+  const { LEGAL_DRAFTS } = await import("@/modules/settings/legal-drafts");
+  const build = LEGAL_DRAFTS[page.key];
+  if (!build) throw new AppError("Aucun projet de texte pour cette page.");
+  if (page.status === "PUBLISHED") throw new AppError("Page publiée : repassez-la en brouillon avant de charger le projet (votre texte actuel serait remplacé).");
+  const [business, store, tax, rate] = await Promise.all([
+    getSetting("business"), getSetting("store"), getSetting("tax"),
+    db.shippingRate.findFirst({ where: { countries: { has: "FR" } }, orderBy: [{ isActive: "desc" }, { position: "asc" }] }),
+  ]);
+  const content = build({ business, store, tax, shipping: rate ? { priceCents: rate.priceCents, freeFromCents: rate.freeAboveCents } : null });
+  await db.page.update({ where: { id }, data: { content, status: "DRAFT", needsLegalReview: true } });
+  await audit({ actorId: user.id, action: "page.legal_draft", entityType: "Page", entityId: id });
+  const left = (content.match(/\[À COMPLÉTER/g) ?? []).length;
+  return { message: `Projet chargé (brouillon). ${left} mention(s) à compléter avant publication.`, revalidate: [`/admin/pages/${id}`, `/${page.slug}`] };
 });
 
 // ─────────── Paramètres ───────────

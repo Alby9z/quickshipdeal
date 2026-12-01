@@ -6,7 +6,8 @@ import { AdminTitle } from "@/components/admin/ui";
 import { AdminForm } from "@/components/admin/action-form";
 import { Input, Select, Textarea, Checkbox, Field } from "@/components/ui/form";
 import { Alert } from "@/components/ui/misc";
-import { savePageAction } from "@/actions/admin-content";
+import { savePageAction, loadLegalDraftAction } from "@/actions/admin-content";
+import { LEGAL_DRAFTS } from "@/modules/settings/legal-drafts";
 
 export const metadata = { title: "Page" };
 export default async function EditPage({ params }: { params: Promise<{ id: string }> }) {
@@ -18,6 +19,12 @@ export default async function EditPage({ params }: { params: Promise<{ id: strin
     <>
       <AdminTitle title={p.title} description={`/${p.slug}`} actions={<Link href={`/${p.slug}`} target="_blank" className="text-sm text-electric-600">Aperçu</Link>} />
       {p.needsLegalReview && <Alert tone="warning" title="Texte juridique à valider">Ce modèle ne constitue pas un conseil juridique. Complétez les mentions manquantes ({todo}) et faites-le relire avant publication.</Alert>}
+      {LEGAL_DRAFTS[p.key] && p.status !== "PUBLISHED" && (
+        <AdminForm action={loadLegalDraftAction} submit="Charger le projet de texte complet" variant="outline" className="mt-4" confirm="Le contenu actuel de la page sera remplacé par le projet complet (pré-rempli avec vos Réglages). Continuer ?">
+          <input type="hidden" name="id" value={p.id} />
+          <p className="text-xs text-muted">Projet complet pré-rempli avec vos informations (Réglages) et le tarif de livraison. Il reste en brouillon : relisez, complétez les mentions signalées puis publiez.</p>
+        </AdminForm>
+      )}
       <AdminForm action={savePageAction} submit="Enregistrer" className="mt-4 space-y-4 rounded-2xl border border-line bg-white p-5">
         <input type="hidden" name="id" value={p.id} />
         <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
