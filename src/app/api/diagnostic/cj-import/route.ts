@@ -107,10 +107,18 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, started: true, pending: pending.length });
     }
 
+    if (action === "shipping-active") {
+      // Active ou suspend le tarif France (suspendu = paiement impossible, tant que les contrôles ne sont pas validés).
+      const active = params.get("value") === "1";
+      const r = await db.shippingRate.updateMany({ where: { countries: { has: "FR" }, name: "Livraison standard suivie (France)" }, data: { isActive: active } });
+      await audit({ action: "shipping_rate.toggle", entityType: "ShippingRate", changes: { active, count: r.count } });
+      return NextResponse.json({ ok: true, active, updated: r.count });
+    }
+
     if (action === "shipping") {
       // Crée le tarif de livraison France choisi par Brian (aucun tarif actif n'existait). N'en crée pas un second.
-      const existing = await db.shippingRate.findFirst({ where: { isActive: true, countries: { has: "FR" } } });
-      if (existing) return NextResponse.json({ ok: false, error: "Un tarif France actif existe déjà.", existing });
+      const existing = await db.shippingRate.findFirst({ where: { countries: { has: "FR" } } });
+      if (existing) return NextResponse.json({ ok: false, error: "Un tarif France existe déjà.", existing });
       const price = Number(params.get("price"));
       const free = params.get("free") ? Number(params.get("free")) : null;
       const minDays = Number(params.get("min")), maxDays = Number(params.get("max"));
