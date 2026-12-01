@@ -5,7 +5,7 @@ import { audit } from "@/modules/audit/service";
 import { getSetting, setSetting } from "@/modules/settings/service";
 import { importCjCategories } from "@/modules/suppliers/cj";
 import { applyCjCategorySuggestions } from "@/modules/suppliers/cj-category-suggestions";
-import { importCuratedBatch } from "@/modules/suppliers/cj-curated-import";
+import { importCuratedEntry, type CuratedOutcome } from "@/modules/suppliers/cj-curated-import";
 import { CJ_SELECTION } from "@/modules/suppliers/cj-selection";
 import { bulkUpdateProducts } from "@/modules/products/service";
 
@@ -31,6 +31,17 @@ function authorized(key: string | null) {
 
 async function cjSupplier() {
   return db.supplier.findFirst({ where: { type: "CJDROPSHIPPING", deletedAt: null }, orderBy: { createdAt: "asc" } });
+}
+
+/** Dernier résultat d'import journalisé pour chaque produit CJ de la sélection. */
+async function curatedOutcomes(supplierId: string) {
+  const logs = await db.auditLog.findMany({ where: { action: "supplier.cj_curated_item", entityType: "Supplier", entityId: supplierId }, orderBy: { createdAt: "asc" }, select: { changes: true } });
+  const map = new Map<string, CuratedOutcome>();
+  for (const l of logs) {
+    const o = l.changes as CuratedOutcome | null;
+    if (o?.pid) map.set(o.pid, o);
+  }
+  return map;
 }
 
 export async function GET(req: Request) {
@@ -63,11 +74,35 @@ export async function GET(req: Request) {
     }
 
     if (action === "import") {
-      const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
-      const limit = Math.min(Math.max(1, Number(params.get("limit") ?? 15) || 15), 25);
-      const r = await importCuratedBatch(supplier.id, offset, limit);
-      await audit({ action: "supplier.cj_curated_import", entityType: "Supplier", entityId: supplier.id, changes: { offset, limit, results: r.results.map((x) => ({ pid: x.pid, status: x.status })) } });
-      return NextResponse.json({ ok: true, ...r });
+      // Traite les produits de la sélection pas encore traités (importés ou écartés), dans la limite de temps
+      // de la fonction. Chaque résultat est journalisé immédiatement, produit par produit.
+      const done = await curatedOutcomes(supplier.id);
+      const pending = CJ_SELECTION.filter((e) => !["imported", "skipped"].includes(done.get(e.pid)?.status ?? ""));
+      const started = Date.now();
+      const results: CuratedOutcome[] = [];
+      for (const entry of pending) {
+        if (Date.now() - started > 240_000) break;
+        let r: CuratedOutcome;
+        try {
+          r = await importCuratedEntry(supplier.id, entry);
+        } catch (e) {
+          r = { pid: entry.pid, status: "error", reason: (e as Error).message.slice(0, 200) };
+        }
+        results.push(r);
+        await audit({ action: "supplier.cj_curated_item", entityType: "Supplier", entityId: supplier.id, changes: { ...r, category: entry.category, name: entry.name } });
+      }
+      return NextResponse.json({ ok: true, processed: results.length, remaining: pending.length - results.length, results });
+    }
+
+    if (action === "log") {
+      const done = await curatedOutcomes(supplier.id);
+      const lines = CJ_SELECTION.map((e) => {
+        const o = done.get(e.pid);
+        if (!o) return `${e.category}|${e.pid}|pending`;
+        if (o.status === "imported") return `${e.category}|${e.pid}|imported|${o.priceCents}|${o.costCents}|${o.freightCents}|${o.marginCents}|${o.variants}|${o.images}`;
+        return `${e.category}|${e.pid}|${o.status}|${o.reason}`;
+      });
+      return NextResponse.json({ ok: true, lines });
     }
 
     if (action === "publish") {
