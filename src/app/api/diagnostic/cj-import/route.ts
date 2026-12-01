@@ -38,7 +38,15 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   if (!authorized(params.get("key"))) return new NextResponse("Not found", { status: 404 });
   const action = params.get("action") ?? "status";
-  const supplier = await cjSupplier();
+  let supplier = await cjSupplier();
+  if (!supplier && action === "setup") {
+    // Crée la fiche fournisseur CJ (aucun secret en base ; la clé API reste dans les variables d'environnement).
+    // La transmission des commandes reste coupée par le réglage cj.orderMode = "off".
+    supplier = await db.supplier.create({
+      data: { name: "CJdropshipping", type: "CJDROPSHIPPING", isEnabled: true, website: "https://cjdropshipping.com", shipsFromCountry: "CN", processingDaysMin: 1, processingDaysMax: 3, marginRuleType: "percent", marginRuleValue: MARGIN_PERCENT_BPS, notes: "Fiche créée pour l'import contrôlé du catalogue CJ (01/12/2026)." },
+    });
+    await audit({ action: "supplier.create", entityType: "Supplier", entityId: supplier.id, changes: { name: supplier.name, type: supplier.type, isEnabled: true } });
+  }
   if (!supplier) return NextResponse.json({ ok: false, error: "Aucun fournisseur CJdropshipping actif." });
 
   try {
