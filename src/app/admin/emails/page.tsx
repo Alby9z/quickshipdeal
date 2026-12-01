@@ -4,7 +4,8 @@ import { AdminTitle, Panel, Table, Td, Pager, SearchBar } from "@/components/adm
 import { AdminForm } from "@/components/admin/action-form";
 import { Input, Checkbox } from "@/components/ui/form";
 import { Badge, Alert } from "@/components/ui/misc";
-import { retryEmailAction, saveEmailTemplateAction } from "@/actions/admin-ops";
+import { retryEmailAction, saveEmailTemplateAction, sendTestEmailsAction } from "@/actions/admin-ops";
+import { emailDiagnostics } from "@/modules/emails/diagnostics";
 import { EMAIL_STATUS_LABELS } from "@/components/admin/status";
 import { EMAIL_TYPE_LABELS } from "@/modules/emails/templates";
 import { integrationStatus } from "@/lib/env";
@@ -20,11 +21,26 @@ export default async function Emails({ searchParams }: { searchParams: Promise<{
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const where: Prisma.EmailLogWhereInput = sp.q ? { OR: [{ to: { contains: sp.q, mode: "insensitive" } }, { subject: { contains: sp.q, mode: "insensitive" } }] } : {};
+  const diag = hasPermission(user, "settings:write") ? await emailDiagnostics() : null;
   const [rows, total, templates] = await Promise.all([db.emailLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PER, take: PER }), db.emailLog.count({ where }), db.emailTemplate.findMany({ orderBy: { key: "asc" } })]);
   return (
     <>
       <AdminTitle title="E-mails transactionnels" description="Historique de chaque e-mail, avec son statut réel chez Resend." />
       {!integrationStatus().resend && <Alert tone="warning" title="Resend non configuré">Les e-mails sont journalisés mais non envoyés (statut « non envoyé »). Renseignez RESEND_API_KEY et EMAIL_FROM sur un domaine vérifié, puis relancez-les.</Alert>}
+      {diag && (
+        <Panel title="Fournisseur d'e-mails et domaine d'expédition" className="mt-4">
+          <ul className="space-y-1 text-sm">
+            <li>Expéditeur (EMAIL_FROM) : <strong>{diag.from ?? "non défini"}</strong>{diag.domain ? ` — domaine ${diag.domain}` : ""}</li>
+            <li>Domaine chez Resend : {!diag.resend ? "—" : "error" in diag.resend ? <span className="text-red-600">{diag.resend.error}</span> : <Badge tone={diag.resend.status === "verified" ? "green" : "amber"}>{diag.resend.status}</Badge>}</li>
+            {diag.dns && (Object.entries(diag.dns) as [string, { ok: boolean; value: string | null; expected: string }][]).map(([k, c]) => (
+              <li key={k}><Badge tone={c.ok ? "green" : "red"}>{k.toUpperCase()} {c.ok ? "OK" : "absent"}</Badge> <span className="text-muted">{c.value ?? c.expected}</span></li>
+            ))}
+          </ul>
+          <AdminForm action={sendTestEmailsAction} submit="M'envoyer un exemplaire de chaque e-mail" variant="outline" className="mt-4">
+            <p className="text-xs text-muted">Envoi réel via Resend à votre propre adresse, avec des données d&apos;exemple (aucune commande créée).</p>
+          </AdminForm>
+        </Panel>
+      )}
       <div className="mt-4"><SearchBar placeholder="Destinataire ou objet" defaultValue={sp.q} /></div>
       <Table head={["Date", "Type", "Destinataire", "Objet", "Statut", "Essais", ""]} empty={rows.length === 0}>
         {rows.map((e) => (

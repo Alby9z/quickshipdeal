@@ -261,6 +261,14 @@ export const retryEmailAction = adminAction("email:read", async (_user, f) => {
   return { message: "Nouvel essai lancé", revalidate: ["/admin/emails"] };
 });
 
+export const sendTestEmailsAction = adminAction("settings:write", async (user) => {
+  const { sendTestEmails } = await import("@/modules/emails/diagnostics");
+  const res = await sendTestEmails(user.email);
+  await audit({ actorId: user.id, action: "email.test", entityType: "EmailLog", changes: { to: user.email, count: res.length } });
+  const sent = res.filter((r) => r.status === "SENT").length;
+  return { message: `${sent}/${res.length} e-mails de test acceptés par Resend pour ${user.email}. Vérifiez votre boîte (et les indésirables).`, revalidate: ["/admin/emails"] };
+});
+
 export const saveEmailTemplateAction = adminAction("settings:write", async (user, f) => {
   const key = str(f, "key");
   const data = { subject: str(f, "subject"), intro: optStr(f, "intro"), isEnabled: bool(f, "isEnabled") };
