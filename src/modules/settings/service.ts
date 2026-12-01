@@ -67,7 +67,21 @@ export const cjSchema = z.object({
 });
 export type CjSettings = z.infer<typeof cjSchema>;
 
-const schemas = { business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema } as const;
+/**
+ * Enrichissement du catalogue depuis CJ : mots-clés de recherche (anglais, langue du catalogue CJ)
+ * par sous-catégorie de la boutique (slug), et nombre de produits visé par sous-catégorie.
+ * Modifiable depuis l'administration : aucune modification de code nécessaire pour enrichir le catalogue.
+ */
+export const catalogSchema = z.object({
+  targetPerCategory: z.number().int().min(1).max(100).default(18),
+  cjKeywords: z.record(z.string(), z.array(z.string().min(2).max(60)).max(20)).default({}),
+  /** Prix d'achat CJ minimal et maximal (USD) des produits proposés : en dessous, le transport rend la vente déficitaire. */
+  minCostUsd: z.number().min(0).max(1000).default(4),
+  maxCostUsd: z.number().min(1).max(5000).default(60),
+});
+export type CatalogSettings = z.infer<typeof catalogSchema>;
+
+const schemas = { business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
 type Key = keyof typeof schemas;
 type Value<K extends Key> = z.infer<(typeof schemas)[K]>;
 

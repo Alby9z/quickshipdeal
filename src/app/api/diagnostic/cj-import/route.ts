@@ -10,6 +10,10 @@ import { CJ_SELECTION } from "@/modules/suppliers/cj-selection";
 import { uniqueSlug } from "@/modules/suppliers/cj-import";
 import { slugify } from "@/lib/utils";
 import { bulkUpdateProducts } from "@/modules/products/service";
+import { SEED_CATEGORIES } from "../../../../../prisma/seed-data/categories";
+import { DISCOVERY_TAG, countsByCategory, discoveryLog, logDiscoveryRun, runDiscovery } from "@/modules/suppliers/cj-discovery";
+import { CJ_TEXTS } from "@/modules/suppliers/cj-texts";
+import { refreshCategoryImages } from "@/modules/catalog/category-images";
 
 /**
  * Opérations d'alimentation du catalogue CJ, autorisées par l'exploitant le 01/12/2026.
@@ -18,7 +22,7 @@ import { bulkUpdateProducts } from "@/modules/products/service";
  * lecture du catalogue CJ, puis écriture des produits dans la base de la boutique.
  */
 export const dynamic = "force-dynamic";
-export const maxDuration = 300;
+export const maxDuration = 800;
 
 const KEY_SHA256 = "b82baf00db518c5fb2319d4f021f85232d8636dc8c437cca0dd8e6675e047ded";
 const MARGIN_PERCENT_BPS = 15_000; // +150 % → prix de vente = coût × 2,5 (décision de l'exploitant)
@@ -297,6 +301,149 @@ export async function GET(req: Request) {
         updated += r.count;
       }
       return NextResponse.json({ ok: true, updated });
+    }
+
+    if (action === "tree-apply") {
+      // Crée les catégories et sous-catégories manquantes de l'arborescence (jamais de suppression ni de renommage).
+      const created: string[] = [];
+      for (const [i, top] of SEED_CATEGORIES.entries()) {
+        let parent = await db.category.findUnique({ where: { slug: top.slug } });
+        if (!parent) {
+          parent = await db.category.create({ data: { name: top.name, slug: top.slug, description: top.description, position: i } });
+          created.push(top.slug);
+        }
+        for (const [j, child] of top.children.entries()) {
+          if (await db.category.findUnique({ where: { slug: child.slug }, select: { id: true } })) continue;
+          await db.category.create({ data: { name: child.name, slug: child.slug, parentId: parent.id, position: j } });
+          created.push(child.slug);
+        }
+      }
+      if (created.length) await audit({ action: "category.tree_extend", entityType: "Category", changes: { created } });
+      return NextResponse.json({ ok: true, created });
+    }
+
+    if (action === "discover") {
+      // Enrichissement en arrière-plan, un seul à la fois (verrou journalisé de 790 s).
+      const running = await db.auditLog.findFirst({ where: { action: "supplier.cj_discovery_run", entityId: supplier.id, createdAt: { gt: new Date(Date.now() - 790_000) } } });
+      if (running) return NextResponse.json({ ok: false, error: "Un enrichissement est déjà en cours.", since: running.createdAt });
+      const budgetMs = Math.min(Math.max(10, Number(params.get("budget") ?? 760) || 760), 770) * 1000;
+      const only = params.get("category");
+      await logDiscoveryRun(supplier.id, { phase: "start", budgetMs, only });
+      const supplierId = supplier.id;
+      after(async () => {
+        const r = await runDiscovery(supplierId, budgetMs, only);
+        await audit({ action: "supplier.cj_discovery_done", entityType: "Supplier", entityId: supplierId, changes: r });
+      });
+      return NextResponse.json({ ok: true, started: true, budgetMs });
+    }
+
+    if (action === "discovery") {
+      // Bilan : produits CJ par sous-catégorie (publiés / brouillons / à traduire) et résultats des contrôles.
+      const since = params.get("since") ? new Date(params.get("since")!) : undefined;
+      const log = await discoveryLog(supplier.id, since);
+      const reasons: Record<string, number> = {};
+      let imported = 0;
+      for (const o of log) {
+        if (o.status === "imported") imported++;
+        else {
+          const k = (o.reason ?? "?").replace(/\(.*\)/, "").replace(/[-\d.,]+ €/g, "").trim().slice(0, 60);
+          reasons[k] = (reasons[k] ?? 0) + 1;
+        }
+      }
+      const cats = await db.category.findMany({ where: { parentId: { not: null } }, orderBy: [{ parent: { position: "asc" } }, { position: "asc" }], select: { id: true, slug: true } });
+      const rows = await db.product.groupBy({ by: ["primaryCategoryId", "status"], where: { supplierId: supplier.id, deletedAt: null }, _count: true });
+      const toTranslate = await db.product.groupBy({ by: ["primaryCategoryId"], where: { supplierId: supplier.id, deletedAt: null, tags: { has: DISCOVERY_TAG } }, _count: true });
+      const tt = new Map(toTranslate.map((r) => [r.primaryCategoryId, r._count]));
+      const lines = cats.map((c) => {
+        const pub = rows.find((r) => r.primaryCategoryId === c.id && r.status === "PUBLISHED")?._count ?? 0;
+        const draft = rows.filter((r) => r.primaryCategoryId === c.id && r.status !== "PUBLISHED").reduce((a, r) => a + r._count, 0);
+        return `${c.slug}|pub ${pub}|draft ${draft}|à traduire ${tt.get(c.id) ?? 0}`;
+      });
+      const lastDone = await db.auditLog.findFirst({ where: { action: "supplier.cj_discovery_done", entityId: supplier.id }, orderBy: { createdAt: "desc" }, select: { createdAt: true, changes: true } });
+      return NextResponse.json({ ok: true, examined: log.length, imported, reasons, lastDone, lines });
+    }
+
+    if (action === "pending") {
+      // Brouillons trouvés par l'enrichissement, sans fiche française : données CJ réelles pour la rédaction.
+      const limit = Math.min(Math.max(1, Number(params.get("limit") ?? 20) || 20), 60);
+      const max = Math.min(Math.max(100, Number(params.get("chars") ?? 500) || 500), 2000);
+      const cat = params.get("category");
+      const rows = await db.product.findMany({
+        where: { supplierId: supplier.id, deletedAt: null, tags: { has: DISCOVERY_TAG }, supplierReference: { notIn: Object.keys(CJ_TEXTS) }, ...(cat ? { primaryCategory: { slug: cat } } : {}) },
+        orderBy: [{ primaryCategoryId: "asc" }, { createdAt: "asc" }],
+        take: limit,
+        select: { supplierReference: true, name: true, description: true, priceCents: true, weightGrams: true, primaryCategory: { select: { slug: true } }, variants: { where: { availability: { not: "DISCONTINUED" } }, select: { name: true }, take: 10 } },
+      });
+      const total = await db.product.count({ where: { supplierId: supplier.id, deletedAt: null, tags: { has: DISCOVERY_TAG }, supplierReference: { notIn: Object.keys(CJ_TEXTS) } } });
+      return NextResponse.json({
+        ok: true,
+        total,
+        items: rows.map((p) => `${p.supplierReference}|${p.primaryCategory?.slug}|${(p.priceCents / 100).toFixed(2)}€|${p.weightGrams ?? "?"}g|${p.name}|V: ${p.variants.map((v) => v.name).join(" ; ")}|${(p.description ?? "").replace(/\s+/g, " ").slice(0, max)}`),
+      });
+    }
+
+    if (action === "apply-texts") {
+      // Applique les fiches françaises relues (cj-texts) ; écarte les brouillons rejetés (suppression logique).
+      let updated = 0;
+      let rejected = 0;
+      const missingCat: string[] = [];
+      for (const [pid, t] of Object.entries(CJ_TEXTS)) {
+        const p = await db.product.findFirst({ where: { supplierId: supplier.id, supplierReference: pid, deletedAt: null }, select: { id: true, status: true, name: true, tags: true } });
+        if (!p) continue;
+        if (t.reject) {
+          if (p.status === "PUBLISHED") continue; // jamais de retrait silencieux d'un produit en ligne
+          await db.product.update({ where: { id: p.id }, data: { deletedAt: new Date(), tags: { set: [...p.tags.filter((x) => x !== DISCOVERY_TAG), "cj-ecarte"] } } });
+          await audit({ action: "product.cj_reject", entityType: "Product", entityId: p.id, changes: { pid, reason: t.reject } });
+          rejected++;
+          continue;
+        }
+        const category = t.category ? await db.category.findUnique({ where: { slug: t.category }, select: { id: true } }) : null;
+        if (t.category && !category) missingCat.push(t.category);
+        const hasText = Boolean(t.name && t.description);
+        await db.product.update({
+          where: { id: p.id },
+          data: {
+            ...(t.name ? { name: t.name, ...(t.name !== p.name ? { slug: await uniqueSlug(t.name) } : {}) } : {}),
+            ...(t.short ? { shortDescription: t.short } : {}),
+            ...(t.description ? { description: t.description } : {}),
+            ...(category ? { primaryCategoryId: category.id, categories: { deleteMany: {}, create: [{ categoryId: category.id }] } } : {}),
+            ...(hasText ? { tags: { set: p.tags.filter((x) => x !== DISCOVERY_TAG) } } : {}),
+          },
+        });
+        updated++;
+      }
+      return NextResponse.json({ ok: true, updated, rejected, missingCat });
+    }
+
+    if (action === "publish-texts") {
+      // Publie les brouillons dotés d'une fiche française relue, en stock, avec au moins une variante vendable.
+      const pids = Object.entries(CJ_TEXTS).filter(([, t]) => t.name && t.description && !t.reject).map(([pid]) => pid);
+      const drafts = await db.product.findMany({
+        where: { supplierId: supplier.id, supplierReference: { in: pids }, status: "DRAFT", deletedAt: null, NOT: { tags: { has: DISCOVERY_TAG } } },
+        select: { id: true, supplierReference: true, availability: true, name: true, primaryCategory: { select: { slug: true } }, variants: { select: { availability: true } } },
+      });
+      const blocked: { name: string; reason: string }[] = [];
+      const ids: string[] = [];
+      const sellable = (a: string) => a !== "OUT_OF_STOCK" && a !== "DISCONTINUED";
+      for (const p of drafts) {
+        const t = CJ_TEXTS[p.supplierReference ?? ""];
+        if (!sellable(p.availability)) blocked.push({ name: p.name, reason: "indisponible chez CJ" });
+        else if (p.variants.length > 0 && !p.variants.some((v) => sellable(v.availability))) blocked.push({ name: p.name, reason: "aucune variante vendable" });
+        else if (t?.hold) blocked.push({ name: p.name, reason: t.hold });
+        else if (p.primaryCategory?.slug.startsWith("enfants-")) blocked.push({ name: p.name, reason: "marquage CE à vérifier avant publication (jouets et articles bébé)" });
+        else ids.push(p.id);
+      }
+      const r = ids.length ? await bulkUpdateProducts(ids, "publish", null) : { done: 0, refused: [] };
+      return NextResponse.json({ ok: true, published: r.done, refused: [...blocked, ...r.refused] });
+    }
+
+    if (action === "category-images") {
+      return NextResponse.json({ ok: true, ...(await refreshCategoryImages(params.get("refresh") === "1")) });
+    }
+
+    if (action === "counts") {
+      const counts = await countsByCategory(supplier.id);
+      return NextResponse.json({ ok: true, counts: Object.fromEntries(counts) });
     }
 
     // status : état réel en base, par sous-catégorie

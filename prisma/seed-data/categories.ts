@@ -46,6 +46,7 @@ export const SEED_CATEGORIES: SeedCategory[] = [
       { name: "Éclairage", slug: "maison-eclairage" },
       { name: "Mobilier et accessoires", slug: "maison-mobilier-et-accessoires" },
       { name: "Jardin et extérieur", slug: "maison-jardin-et-exterieur" },
+      { name: "Linge de maison", slug: "maison-linge-de-maison" },
     ],
   },
   {
@@ -108,6 +109,18 @@ export const SEED_CATEGORIES: SeedCategory[] = [
       { name: "Bureau et papeterie", slug: "quotidien-bureau-et-papeterie" },
       { name: "Objets pratiques", slug: "quotidien-objets-pratiques" },
       { name: "Parapluies et protection", slug: "quotidien-parapluies-et-protection" },
+      { name: "Sécurité du quotidien", slug: "quotidien-securite" },
+    ],
+  },
+  {
+    name: "Bricolage et outillage",
+    slug: "bricolage-et-outillage",
+    description: "Outils à main, mesure, éclairage de travail et organisation de l'atelier pour bricoler sereinement.",
+    children: [
+      { name: "Outillage à main", slug: "bricolage-outillage-a-main" },
+      { name: "Mesure et précision", slug: "bricolage-mesure-et-precision" },
+      { name: "Lampes torches et frontales", slug: "bricolage-lampes-torches" },
+      { name: "Organisation de l'atelier", slug: "bricolage-organisation-atelier" },
     ],
   },
 ];

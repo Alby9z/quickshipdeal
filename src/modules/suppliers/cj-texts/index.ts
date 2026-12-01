@@ -1,0 +1,14 @@
+/**
+ * Fiches françaises des produits trouvés par l'enrichissement CJ, rédigées et relues à partir des
+ * données CJ réelles (titre, description, options, poids) : rien n'est inventé.
+ * Une entrée par pid CJ :
+ * - name / short / description : textes français ;
+ * - category : slug de sous-catégorie si le produit doit être déplacé ;
+ * - hold : raison de le laisser en brouillon ;
+ * - reject : raison de l'écarter (hors sujet, doublon, information insuffisante) : le brouillon est retiré.
+ */
+export type CjText = { name?: string; short?: string; description?: string; category?: string; hold?: string; reject?: string };
+
+const modules = [] as Record<string, CjText>[];
+
+export const CJ_TEXTS: Record<string, CjText> = Object.assign({}, ...modules);
