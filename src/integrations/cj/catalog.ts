@@ -142,9 +142,31 @@ function variantInventory(v: Record<string, unknown>): number | null {
   return inv.reduce((sum: number, i: Record<string, unknown>) => sum + (n(i.totalInventory) ?? 0), 0);
 }
 
-/** Détail produit (GET /product/query?pid=…) : images, description, variantes, prix fournisseur. */
+type RawPidInventory = { variantInventories?: { vid?: string; inventory?: { totalInventory?: unknown }[] }[] };
+
+/** Stock réel par variante (GET /product/stock/getInventoryByPid) : somme de tous les entrepôts. */
+export function parseVariantInventories(data: RawPidInventory | null | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const v of data?.variantInventories ?? []) {
+    if (!v.vid || !Array.isArray(v.inventory)) continue;
+    out.set(String(v.vid), v.inventory.reduce((sum, i) => sum + (n(i.totalInventory) ?? 0), 0));
+  }
+  return out;
+}
+
+/**
+ * Détail produit (GET /product/query?pid=…) : images, description, variantes, prix fournisseur.
+ * Le détail ne renvoie pas le stock des variantes : il est lu à part. Si cette lecture échoue,
+ * le stock reste inconnu (null) plutôt que d'être supposé.
+ */
 export async function getCjProduct(pid: string): Promise<CjProductDetail> {
   const p = await cjRequest<Record<string, unknown>>("/product/query", { query: { pid } });
+  let stock = new Map<string, number>();
+  try {
+    stock = parseVariantInventories(await cjRequest<RawPidInventory>("/product/stock/getInventoryByPid", { query: { pid: String(p.pid ?? pid) } }));
+  } catch {
+    /* stock inconnu : la variante restera « sur commande » */
+  }
   const keyLabel = s(p.productKeyEn) ?? s(p.variantKeyEn);
   const variants: CjVariant[] = ((p.variants as Record<string, unknown>[] | undefined) ?? []).map((v) => ({
     vid: String(v.vid ?? ""),
@@ -154,7 +176,7 @@ export async function getCjProduct(pid: string): Promise<CjProductDetail> {
     priceUsdCents: parseUsdCents(v.variantSellPrice),
     weightGrams: n(v.variantWeight),
     options: parseOptions(keyLabel, s(v.variantKey)),
-    inventory: variantInventory(v),
+    inventory: variantInventory(v) ?? stock.get(String(v.vid ?? "")) ?? null,
   })).filter((v) => v.vid);
   return {
     pid: String(p.pid ?? pid),
