@@ -1,0 +1,46 @@
+import { NextResponse } from "next/server";
+import { cjRequest, cjTokenInfo, CjApiError } from "@/integrations/cj/client";
+import { fetchCjCategories, getCjProduct, searchCjProducts } from "@/integrations/cj/catalog";
+
+/**
+ * Diagnostic de la connexion CJ, en LECTURE SEULE (aucun produit importé, aucune commande).
+ * Disponible uniquement sur les déploiements Preview, protégés par l'authentification Vercel :
+ * en production, la route répond 404. Aucune clé ni aucun jeton n'est renvoyé.
+ */
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function GET(req: Request) {
+  if (process.env.VERCEL_ENV !== "preview") return new NextResponse("Not found", { status: 404 });
+  const keyword = new URL(req.url).searchParams.get("q") ?? undefined;
+  const steps: Record<string, unknown> = {};
+  const fail = (step: string, e: unknown) => ({ ok: false, step, error: e instanceof CjApiError ? { code: e.code ?? null, message: e.message } : String((e as Error).message) });
+  try {
+    const cats = await fetchCjCategories();
+    const token = await cjTokenInfo();
+    steps.auth = { ok: true, accountId: token?.accountId ?? null, tokenExpiresAt: token?.accessTokenExpiresAt ?? null };
+    steps.categories = { level1: cats.filter((c) => c.level === 1).map((c) => c.name), level3Count: cats.filter((c) => c.level === 3).length };
+  } catch (e) {
+    return NextResponse.json({ ...steps, ...fail("auth/categories", e) });
+  }
+  try {
+    const list = await searchCjProducts({ keyWord: keyword, page: 1, size: 10 });
+    steps.search = { ok: true, total: list.total, totalPages: list.totalPages, sample: list.items.map((p) => ({ pid: p.pid, name: p.name, priceUsdCents: p.priceUsdCents, inventory: p.inventory, hasImage: Boolean(p.image) })) };
+    const raw = await cjRequest<{ content?: { productList?: Record<string, unknown>[] }[] }>("/product/listV2", { query: { keyWord: keyword, page: 1, size: 1 } });
+    steps.searchFields = Object.keys(raw?.content?.[0]?.productList?.[0] ?? {});
+    const first = list.items[0];
+    if (first) {
+      const d = await getCjProduct(first.pid);
+      const r = d.raw as Record<string, unknown>;
+      const v0 = ((r.variants as Record<string, unknown>[] | undefined) ?? [])[0] ?? {};
+      steps.detail = {
+        ok: true, pid: d.pid, name: d.name, images: d.images.length, descriptionLength: d.description?.length ?? 0, priceUsdCents: d.priceUsdCents,
+        variants: d.variants.slice(0, 5).map((v) => ({ vid: v.vid, name: v.name, options: v.options, priceUsdCents: v.priceUsdCents, inventory: v.inventory })),
+        variantCount: d.variants.length, productFields: Object.keys(r), variantFields: Object.keys(v0),
+      };
+    }
+  } catch (e) {
+    return NextResponse.json({ ...steps, ...fail("search/detail", e) });
+  }
+  return NextResponse.json({ ok: true, ...steps });
+}
