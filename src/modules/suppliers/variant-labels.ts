@@ -17,6 +17,7 @@ const WORDS: Record<string, string> = {
   wine: "Bordeaux", ivory: "Ivoire", champagne: "Champagne", camouflage: "Camouflage", multicolor: "Multicolore", colorful: "Multicolore",
   wood: "Bois", natural: "Naturel", light: "clair", dark: "foncé", style: "Modèle", set: "Lot", pcs: "pièces", pieces: "pièces",
   pounds: "livres", with: "et", and: "et", butterfly: "papillon", heart: "cœur", peach: "pêcher", dream: "rêve", ribbon: "ruban",
+  male: "Homme", female: "Femme", velvet: "velours", purplish: "Violacé",
   steel: "acier", strip: "bracelet", deer: "Cerf", owl: "Hibou", cow: "Vache", elephant: "Éléphant", combo: "", large: "Grand", small: "Petit", medium: "Moyen",
 };
 

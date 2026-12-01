@@ -161,13 +161,16 @@ export async function GET(req: Request) {
       const described = new Map(CJ_SELECTION.filter((e) => e.description).map((e) => [e.pid, e]));
       const drafts = await db.product.findMany({
         where: { supplierId: supplier.id, supplierReference: { in: [...described.keys()] }, status: "DRAFT", deletedAt: null },
-        select: { id: true, supplierReference: true, availability: true, name: true },
+        select: { id: true, supplierReference: true, availability: true, name: true, variants: { select: { availability: true } } },
       });
       const blocked: { name: string; reason: string }[] = [];
       const ids: string[] = [];
       for (const p of drafts) {
         const entry = described.get(p.supplierReference ?? "");
-        if (p.availability === "OUT_OF_STOCK" || p.availability === "DISCONTINUED") blocked.push({ name: p.name, reason: "indisponible chez CJ" });
+        const sellable = (a: string) => a !== "OUT_OF_STOCK" && a !== "DISCONTINUED";
+        if (!sellable(p.availability)) blocked.push({ name: p.name, reason: "indisponible chez CJ" });
+        else if (p.variants.length > 0 && !p.variants.some((v) => sellable(v.availability))) blocked.push({ name: p.name, reason: "aucune variante vendable en France (prises non européennes ou rupture)" });
+        else if (entry?.hold) blocked.push({ name: p.name, reason: entry.hold });
         // Jouets et articles bébé : marquage CE obligatoire dans l'UE, non attesté par l'API CJ → brouillon.
         else if (entry?.category.startsWith("enfants-")) blocked.push({ name: p.name, reason: "marquage CE à vérifier avant publication (jouets et articles bébé)" });
         else ids.push(p.id);
