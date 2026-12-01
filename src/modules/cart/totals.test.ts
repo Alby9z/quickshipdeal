@@ -40,3 +40,23 @@ describe("computeTotals", () => {
     expect(t.taxCents).toBe(0);
   });
 });
+
+describe("livraison France : 4,90 €, offerte dès 49 €", () => {
+  const rate = { priceCents: 490, freeAboveCents: 4900 };
+  const line = (unitCents: number, quantity = 1) => ({ key: `l${unitCents}`, unitCents, quantity, vatRateBps: 0, costCents: 0 });
+  it("facture 4,90 € sous le seuil", () => {
+    const t = computeTotals([line(4890)], null, rate, 0);
+    expect(t.shippingCents).toBe(490);
+    expect(t.totalCents).toBe(5380);
+  });
+  it("offre la livraison à exactement 49,00 €", () => {
+    expect(computeTotals([line(4900)], null, rate, 0).shippingCents).toBe(0);
+  });
+  it("cumule les articles pour atteindre le seuil", () => {
+    expect(computeTotals([line(2190), line(1390, 2)], null, rate, 0).shippingCents).toBe(0); // 49,70 €
+    expect(computeTotals([line(2190), line(1390)], null, rate, 0).shippingCents).toBe(490); // 35,80 €
+  });
+  it("le seuil s'apprécie après remise", () => {
+    expect(computeTotals([line(5000)], { code: "X", type: "PERCENT", value: 1000, minSubtotalCents: null }, rate, 0).shippingCents).toBe(490);
+  });
+});

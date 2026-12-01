@@ -2,10 +2,10 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { audit } from "@/modules/audit/service";
-import { getSetting, setSetting } from "@/modules/settings/service";
+import { getSetting, launchChecklist, setSetting } from "@/modules/settings/service";
 import { importCjCategories } from "@/modules/suppliers/cj";
 import { applyCjCategorySuggestions } from "@/modules/suppliers/cj-category-suggestions";
-import { importCuratedEntry, relabelVariants, type CuratedOutcome } from "@/modules/suppliers/cj-curated-import";
+import { importCuratedEntry, recheckCjProduct, relabelVariants, type CuratedOutcome, type MarginCheck } from "@/modules/suppliers/cj-curated-import";
 import { CJ_SELECTION } from "@/modules/suppliers/cj-selection";
 import { uniqueSlug } from "@/modules/suppliers/cj-import";
 import { slugify } from "@/lib/utils";
@@ -116,9 +116,70 @@ export async function GET(req: Request) {
       const minDays = Number(params.get("min")), maxDays = Number(params.get("max"));
       if (!Number.isInteger(price) || price < 0 || (free != null && !Number.isInteger(free)) || !Number.isInteger(minDays) || !Number.isInteger(maxDays))
         return NextResponse.json({ ok: false, error: "Paramètres price, free, min, max invalides." });
-      const rate = await db.shippingRate.create({ data: { name: "Livraison standard suivie", countries: ["FR"], priceCents: price, freeAboveCents: free, minDays, maxDays, isActive: true } });
+      const rate = await db.shippingRate.create({ data: { name: "Livraison standard suivie (France)", countries: ["FR"], priceCents: price, freeAboveCents: free, minDays, maxDays, isActive: true } });
       await audit({ action: "shipping_rate.create", entityType: "ShippingRate", entityId: rate.id, changes: { priceCents: price, freeAboveCents: free, minDays, maxDays } });
       return NextResponse.json({ ok: true, rate });
+    }
+
+    if (action === "recheck") {
+      // Recontrôle marge / stock / prix de tous les produits CJ avec les données CJ du moment (en arrière-plan).
+      // Un produit publié qui ne passe plus est repassé en brouillon ; le prix suit désormais le coût CJ (×2,5).
+      const running = await db.auditLog.findFirst({ where: { action: "supplier.cj_curated_run", entityId: supplier.id, createdAt: { gt: new Date(Date.now() - 290_000) } } });
+      if (running) return NextResponse.json({ ok: false, error: "Un traitement est déjà en cours.", since: running.createdAt });
+      await db.supplier.update({ where: { id: supplier.id }, data: { autoApplyMargin: true } });
+      const since = new Date(Date.now() - 6 * 3600_000);
+      const recent = await db.auditLog.findMany({ where: { action: "supplier.cj_margin_check", entityId: supplier.id, createdAt: { gt: since } }, select: { changes: true } });
+      const done = new Set(recent.map((r) => (r.changes as { productId?: string } | null)?.productId).filter(Boolean));
+      const todo = await db.product.findMany({ where: { supplierId: supplier.id, deletedAt: null, id: { notIn: [...done] as string[] } }, select: { id: true, status: true }, orderBy: { createdAt: "asc" } });
+      await audit({ action: "supplier.cj_curated_run", entityType: "Supplier", entityId: supplier.id, changes: { recheck: todo.length } });
+      const supplierId = supplier.id;
+      after(async () => {
+        const started = Date.now();
+        for (const p of todo) {
+          if (Date.now() - started > 250_000) break;
+          let r: MarginCheck;
+          try {
+            r = await recheckCjProduct(p.id);
+          } catch (e) {
+            await audit({ action: "supplier.cj_margin_check_error", entityType: "Supplier", entityId: supplierId, changes: { productId: p.id, error: (e as Error).message.slice(0, 200) } });
+            continue;
+          }
+          let unpublished = false;
+          if (r.status === "blocked" && p.status === "PUBLISHED") {
+            await bulkUpdateProducts([p.id], "unpublish", null);
+            unpublished = true;
+          }
+          await audit({ action: "supplier.cj_margin_check", entityType: "Supplier", entityId: supplierId, changes: { ...r, wasPublished: p.status === "PUBLISHED", unpublished } });
+        }
+      });
+      return NextResponse.json({ ok: true, started: true, todo: todo.length });
+    }
+
+    if (action === "checks") {
+      const rows = await db.auditLog.findMany({ where: { action: { in: ["supplier.cj_margin_check", "supplier.cj_margin_check_error"] }, entityId: supplier.id, createdAt: { gt: new Date(Date.now() - 6 * 3600_000) } }, orderBy: { createdAt: "asc" }, select: { changes: true } });
+      const lines = rows.map((r) => {
+        const c = r.changes as Record<string, unknown>;
+        if (c.error) return `ERR|${c.productId}|${c.error}`;
+        return c.status === "ok"
+          ? `OK|${c.name}|marge ${c.worstMarginCents}|transport ${c.freightCents}|${c.sellable} var.`
+          : `BLOCK|${c.name}|${c.reason}|${c.unpublished ? "dépublié" : c.wasPublished ? "publié" : "brouillon"}`;
+      });
+      return NextResponse.json({ ok: true, count: lines.length, lines });
+    }
+
+    if (action === "readiness") {
+      const [tax, rates, launch, published, drafts, sup, coupons, promotions, onSale] = await Promise.all([
+        getSetting("tax"),
+        db.shippingRate.findMany({ where: { isActive: true }, select: { name: true, priceCents: true, freeAboveCents: true, countries: true, minDays: true, maxDays: true } }),
+        launchChecklist(),
+        db.product.count({ where: { status: "PUBLISHED", deletedAt: null } }),
+        db.product.count({ where: { status: "DRAFT", deletedAt: null } }),
+        db.supplier.findUniqueOrThrow({ where: { id: supplier.id }, select: { autoApplyMargin: true, marginRuleType: true, marginRuleValue: true } }),
+        db.coupon.findMany({ where: { isActive: true, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] }, select: { code: true, type: true, value: true } }),
+        db.promotion.count({ where: { isActive: true, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] } }),
+        db.product.count({ where: { status: "PUBLISHED", deletedAt: null, salePriceCents: { not: null } } }),
+      ]);
+      return NextResponse.json({ ok: true, tax, rates, launch, published, drafts, supplier: sup, coupons, promotions, onSale, orderMode: (await getSetting("cj")).orderMode });
     }
 
     if (action === "hold") {
