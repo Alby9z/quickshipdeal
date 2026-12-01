@@ -36,7 +36,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const p = await getProductBySlug((await params).slug);
   if (!p) notFound();
-  const [reviews, related, user, tax] = await Promise.all([getApprovedReviews(p.id), getRelatedProducts(p.id, p.primaryCategoryId), getCurrentUser(), getSetting("tax")]);
+  const [reviews, related, user, tax, frRate] = await Promise.all([
+    getApprovedReviews(p.id),
+    getRelatedProducts(p.id, p.primaryCategoryId),
+    getCurrentUser(),
+    getSetting("tax"),
+    db.shippingRate.findFirst({ where: { isActive: true, countries: { has: "FR" } }, orderBy: [{ position: "asc" }, { priceCents: "asc" }], select: { priceCents: true, freeAboveCents: true } }),
+  ]);
   const inWishlist = user ? Boolean(await db.wishlistItem.findFirst({ where: { productId: p.id, wishlist: { userId: user.id } } })) : false;
   const avail = AVAILABILITY_LABELS[p.availability];
   const purchasable = p.availability !== "OUT_OF_STOCK" && p.availability !== "DISCONTINUED";
@@ -81,7 +87,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         ))}
       </nav>
 
-      <div className="container-page mt-6 grid gap-10 lg:grid-cols-2">
+      <div className="container-page mt-6 grid grid-cols-1 gap-10 lg:grid-cols-2">
         <section aria-label="Images du produit">
           <div className="relative aspect-square overflow-hidden rounded-3xl border border-line bg-surface">
             {p.images[0] ? <Image src={p.images[0].url} alt={p.images[0].alt} fill priority sizes="(min-width:1024px) 50vw, 100vw" className="object-cover" /> : <div className="grid size-full place-items-center text-muted"><ImageOff /></div>}
@@ -122,7 +128,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               )}
             </div>
             <p className="mt-1 text-xs text-muted">
-              {tax.vatMode === "FRANCHISE" ? "TVA non applicable, art. 293 B du CGI" : tax.vatMode === "STANDARD" ? "Prix TTC" : "Prix"} · frais de livraison calculés au panier
+              {tax.vatMode === "FRANCHISE" ? "TVA non applicable, art. 293 B du CGI" : tax.vatMode === "STANDARD" ? "Prix TTC" : "Prix"} ·{" "}
+              {frRate
+                ? frRate.freeAboveCents != null
+                  ? `livraison en France ${formatEuros(frRate.priceCents)}, offerte dès ${formatEuros(frRate.freeAboveCents)} d'achat`
+                  : `livraison en France ${formatEuros(frRate.priceCents)}`
+                : "frais de livraison calculés au panier"}
               {p.price.onSale && p.saleEndsAt ? ` · offre valable jusqu'au ${formatDate(p.saleEndsAt)}` : ""}
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
@@ -135,7 +146,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                 basePriceCents={p.price.unitCents}
                 available={purchasable}
                 inWishlist={inWishlist}
-                variants={p.variants.map((v) => ({ id: v.id, name: v.name, priceCents: v.priceCents, available: v.availability !== "OUT_OF_STOCK" && v.availability !== "DISCONTINUED" }))}
+                variants={p.variants.filter((v) => v.availability !== "DISCONTINUED").map((v) => ({ id: v.id, name: v.name, priceCents: v.priceCents, available: v.availability !== "OUT_OF_STOCK" && v.availability !== "DISCONTINUED" }))}
               />
             </div>
           </div>
@@ -146,7 +157,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         </section>
       </div>
 
-      <div className="container-page mt-14 grid gap-10 lg:grid-cols-[1fr_360px]">
+      <div className="container-page mt-14 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_360px]">
         <section>
           <h2 className="text-2xl font-extrabold">Description</h2>
           <div className="mt-4">{p.description ? <Markdown>{p.description}</Markdown> : <p className="text-muted">Description à venir.</p>}</div>
