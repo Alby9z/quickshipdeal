@@ -5,7 +5,7 @@ import { requireStaff, hasPermission } from "@/modules/auth/session";
 import { AdminTitle, Panel } from "@/components/admin/ui";
 import { AdminForm } from "@/components/admin/action-form";
 import { Alert } from "@/components/ui/misc";
-import { cjImportCategoriesAction, cjSaveCategoryMappingAction } from "@/actions/admin-ops";
+import { cjApplyCategorySuggestionsAction, cjImportCategoriesAction, cjSaveCategoryMappingAction } from "@/actions/admin-ops";
 
 export const metadata = { title: "Catégories CJ" };
 
@@ -95,10 +95,18 @@ export default async function CjCategories({ params, searchParams }: { params: P
           )}
         </div>
         {canWrite && (
-          <Panel title="Importer depuis CJ">
-            <p className="mb-3 text-xs text-muted">Lit l&apos;arbre officiel des catégories CJ (3 niveaux). Relancer l&apos;import met à jour les noms sans perdre vos correspondances.</p>
-            <AdminForm action={cjImportCategoriesAction} submit="Importer les catégories CJ"><input type="hidden" name="supplierId" value={id} /></AdminForm>
-          </Panel>
+          <div className="space-y-4">
+            <Panel title="Importer depuis CJ">
+              <p className="mb-3 text-xs text-muted">Lit l&apos;arbre officiel des catégories CJ (3 niveaux). Relancer l&apos;import met à jour les noms sans perdre vos correspondances.</p>
+              <AdminForm action={cjImportCategoriesAction} submit="Importer les catégories CJ"><input type="hidden" name="supplierId" value={id} /></AdminForm>
+            </Panel>
+            {maps.length > 0 && (
+              <Panel title="Correspondances proposées">
+                <p className="mb-3 text-xs text-muted">Relie automatiquement les catégories CJ qui correspondent clairement à vos univers (animaux, maison, beauté, mode, high-tech…). Seules les lignes « Non reliée » sont remplies : vos choix ne sont jamais écrasés, et tout reste modifiable. Vêtements, chaussures et pièces détachées restent non reliés.</p>
+                <AdminForm action={cjApplyCategorySuggestionsAction} submit="Appliquer les correspondances proposées"><input type="hidden" name="supplierId" value={id} /></AdminForm>
+              </Panel>
+            )}
+          </div>
         )}
       </div>
     </>
