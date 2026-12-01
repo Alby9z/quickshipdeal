@@ -5,6 +5,7 @@ import { searchCjProducts, type CjProductSummary } from "@/integrations/cj/catal
 import { getSetting } from "@/modules/settings/service";
 import { importCuratedEntry, type CuratedOutcome } from "./cj-curated-import";
 import { DEFAULT_CJ_KEYWORDS } from "./cj-keywords";
+import { isCjQuotaExhausted } from "./cj-sync";
 
 /**
  * Enrichissement automatique du catalogue à partir du VRAI catalogue CJ :
@@ -93,24 +94,28 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
   const fingerprints = new Set<string>();
 
   const summary: Record<string, { imported: number; skipped: number }> = {};
+  // Quota quotidien CJ épuisé : on arrête tout pour laisser la synchronisation reprendre dès sa remise à zéro.
+  let quotaExhausted = false;
   for (const cat of queue) {
+    if (quotaExhausted) break;
     let need = targetPerCategory - cat.have;
     summary[cat.slug] = { imported: 0, skipped: 0 };
     for (const keyWord of await keywordsFor(cat.slug)) {
-      if (need <= 0 || Date.now() - started > budgetMs) break;
+      if (quotaExhausted || need <= 0 || Date.now() - started > budgetMs) break;
       let marginMisses = 0; // un mot-clé qui ne remonte que des articles déficitaires est abandonné
       for (const page of [1, 2]) {
-        if (need <= 0 || Date.now() - started > budgetMs) break;
+        if (quotaExhausted || need <= 0 || Date.now() - started > budgetMs) break;
         let items: CjProductSummary[] = [];
         try {
           items = (await searchCjProducts({ keyWord, page, size: 40 })).items;
-        } catch {
+        } catch (e) {
+          if (isCjQuotaExhausted((e as Error).message)) quotaExhausted = true;
           break;
         }
         if (!items.length) break;
         if (marginMisses > 12) break;
         for (const item of items) {
-          if (need <= 0 || Date.now() - started > budgetMs || marginMisses > 12) break;
+          if (quotaExhausted || need <= 0 || Date.now() - started > budgetMs || marginMisses > 12) break;
           if (seen.has(item.pid)) continue;
           seen.add(item.pid);
           const fp = titleFingerprint(item.name);
@@ -128,6 +133,7 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
               }
             } catch (e) {
               outcome = { pid: item.pid, status: "error", reason: (e as Error).message.slice(0, 200), category: cat.slug, name: item.name };
+              if (isCjQuotaExhausted((e as Error).message)) quotaExhausted = true;
             }
           }
           if (outcome.status === "skipped" && outcome.reason.startsWith("marge insuffisante")) marginMisses++;
@@ -142,7 +148,7 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
       }
     }
   }
-  return { elapsedMs: Date.now() - started, summary };
+  return { elapsedMs: Date.now() - started, summary, quotaExhausted };
 }
 
 /** Journal des produits examinés par l'enrichissement (contrôles complets). */

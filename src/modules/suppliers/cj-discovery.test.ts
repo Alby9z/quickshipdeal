@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { prefilter, titleFingerprint } from "./cj-discovery";
-import { isRemovedAtCj } from "./cj-sync";
+import { isCjQuotaExhausted, isRemovedAtCj } from "./cj-sync";
 
 const base = { pid: "1", name: "Dog Harness Reflective", sku: "X", image: "https://img/x.jpg", priceUsdCents: 800, categoryId: null, inventory: 50 };
 const opts = { minCents: 400, maxCents: 6000 };
@@ -31,5 +31,14 @@ describe("produit retiré chez CJ", () => {
     expect(isRemovedAtCj("The product has been removed from shelves")).toBe(true);
     expect(isRemovedAtCj("CJ injoignable : timeout")).toBe(false);
     expect(isRemovedAtCj("Too many requests")).toBe(false);
+  });
+});
+
+describe("quota quotidien CJ", () => {
+  it("reconnaît l'épuisement du quota sans le confondre avec un produit retiré", () => {
+    const msg = "Insufficient API points. Used today: 95520, Remaining: 0, Reset tomorrow";
+    expect(isCjQuotaExhausted(msg)).toBe(true);
+    expect(isRemovedAtCj(msg)).toBe(false);
+    expect(isCjQuotaExhausted("Too Many Requests, QPS limit is 1 time/1second")).toBe(false);
   });
 });
