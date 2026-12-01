@@ -6,6 +6,21 @@ import { applicableVatBps, priceFromMarginRule } from "@/modules/pricing/pricing
 import { getSetting } from "@/modules/settings/service";
 import { importCjProduct, usdToEurCents } from "./cj-import";
 import { CJ_SELECTION, type CjSelectionEntry } from "./cj-selection";
+import { frenchVariantLabel } from "./variant-labels";
+
+/** Remplace les noms de variantes CJ (titre anglais complet) par « Couleur / Taille » en français. */
+export async function relabelVariants(productId: string) {
+  const variants = await db.productVariant.findMany({ where: { productId }, select: { id: true, name: true, options: true } });
+  let changed = 0;
+  for (const v of variants) {
+    const name = frenchVariantLabel(v.options, v.name);
+    if (name !== v.name) {
+      await db.productVariant.update({ where: { id: v.id }, data: { name } });
+      changed++;
+    }
+  }
+  return changed;
+}
 
 /**
  * Import CONTRÔLÉ d'une sélection de produits CJ choisie à la main (cj-selection.ts) :
@@ -97,6 +112,7 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   }
 
   const r = await importCjProduct(supplierId, entry.pid, undefined, detail);
+  await relabelVariants(r.productId);
   const processingMin = supplier.processingDaysMin ?? 1;
   const processingMax = supplier.processingDaysMax ?? 3;
   const product = await db.product.update({

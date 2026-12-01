@@ -5,7 +5,7 @@ import { audit } from "@/modules/audit/service";
 import { getSetting, setSetting } from "@/modules/settings/service";
 import { importCjCategories } from "@/modules/suppliers/cj";
 import { applyCjCategorySuggestions } from "@/modules/suppliers/cj-category-suggestions";
-import { importCuratedEntry, type CuratedOutcome } from "@/modules/suppliers/cj-curated-import";
+import { importCuratedEntry, relabelVariants, type CuratedOutcome } from "@/modules/suppliers/cj-curated-import";
 import { CJ_SELECTION } from "@/modules/suppliers/cj-selection";
 import { bulkUpdateProducts } from "@/modules/products/service";
 
@@ -119,6 +119,13 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, rate });
     }
 
+    if (action === "relabel") {
+      const products = await db.product.findMany({ where: { supplierId: supplier.id, deletedAt: null }, select: { id: true } });
+      let changed = 0;
+      for (const p of products) changed += await relabelVariants(p.id);
+      return NextResponse.json({ ok: true, products: products.length, changed });
+    }
+
     if (action === "texts") {
       // Textes CJ réels (anglais) des produits importés, pour rédiger les fiches françaises sans rien inventer.
       const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
@@ -129,11 +136,11 @@ export async function GET(req: Request) {
         orderBy: { createdAt: "asc" },
         skip: offset,
         take: limit,
-        select: { supplierReference: true, name: true, description: true, priceCents: true, weightGrams: true, variants: { select: { name: true }, take: 12 } },
+        select: { supplierReference: true, name: true, description: true, priceCents: true, weightGrams: true, variants: { select: { name: true, options: true }, take: 12 } },
       });
       return NextResponse.json({
         ok: true,
-        items: rows.map((p) => ({ pid: p.supplierReference, name: p.name, price: p.priceCents, g: p.weightGrams, variants: p.variants.map((v) => v.name), text: (p.description ?? "").replace(/\s+/g, " ").slice(0, max) })),
+        items: rows.map((p) => ({ pid: p.supplierReference, name: p.name, price: p.priceCents, g: p.weightGrams, variants: p.variants.map((v) => v.name), options: p.variants[0]?.options ?? null, text: (p.description ?? "").replace(/\s+/g, " ").slice(0, max) })),
       });
     }
 
