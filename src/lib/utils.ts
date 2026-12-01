@@ -7,6 +7,10 @@ export function cn(...inputs: ClassValue[]) {
 
 export function slugify(input: string): string {
   return input
+    .replace(/œ/g, "oe")
+    .replace(/Œ/g, "OE")
+    .replace(/æ/g, "ae")
+    .replace(/Æ/g, "AE")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()

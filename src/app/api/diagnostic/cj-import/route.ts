@@ -121,6 +121,15 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, rate });
     }
 
+    if (action === "hold") {
+      // Repasse en brouillon les produits publiés que la sélection marque « hold » (motif journalisé).
+      const held = CJ_SELECTION.filter((e) => e.hold);
+      const rows = await db.product.findMany({ where: { supplierId: supplier.id, status: "PUBLISHED", supplierReference: { in: held.map((e) => e.pid) } }, select: { id: true, name: true, supplierReference: true } });
+      const r = rows.length ? await bulkUpdateProducts(rows.map((p) => p.id), "unpublish", null) : { done: 0, refused: [] };
+      await audit({ action: "supplier.cj_curated_hold", entityType: "Supplier", entityId: supplier.id, changes: { products: rows.map((p) => ({ name: p.name, reason: held.find((e) => e.pid === p.supplierReference)?.hold })) } });
+      return NextResponse.json({ ok: true, unpublished: r.done, products: rows.map((p) => p.name) });
+    }
+
     if (action === "audit") {
       // Contrôle des fiches : adresse, prix, délai, statut, variantes vendables, photos.
       const rows = await db.product.findMany({

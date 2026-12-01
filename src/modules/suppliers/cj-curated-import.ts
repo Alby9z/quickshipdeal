@@ -48,11 +48,18 @@ export async function cheapestFreightToFrance(vid: string): Promise<Freight | nu
     method: "POST",
     body: { startCountryCode: "CN", endCountryCode: "FR", products: [{ vid, quantity: 1 }] },
   });
-  const best = (options ?? [])
+  const parsed = (options ?? [])
     .filter((o) => o.logisticName && o.logisticPrice != null && !Number.isNaN(Number(o.logisticPrice)))
-    .sort((a, b) => Number(a.logisticPrice) - Number(b.logisticPrice))[0];
-  if (!best) return null;
-  const [min, max] = String(best.logisticAging ?? "").split("-").map((d) => Number.parseInt(d, 10));
+    .map((o) => {
+      const [min, max] = String(o.logisticAging ?? "").split("-").map((d) => Number.parseInt(d, 10));
+      return { o, min, max: Number.isFinite(max) ? max : min };
+    })
+    .sort((a, b) => Number(a.o.logisticPrice) - Number(b.o.logisticPrice));
+  // Le moins cher parmi les transporteurs annonçant au plus 20 jours ; sinon le moins cher tout court.
+  const pick = parsed.find((x) => Number.isFinite(x.max) && x.max! <= 20) ?? parsed[0];
+  if (!pick) return null;
+  const best = pick.o;
+  const [min, max] = [pick.min, pick.max];
   return { usdCents: Math.round(Number(best.logisticPrice) * 100), logisticName: best.logisticName!, minDays: Number.isFinite(min) ? min! : null, maxDays: Number.isFinite(max) ? max! : Number.isFinite(min) ? min! : null };
 }
 
