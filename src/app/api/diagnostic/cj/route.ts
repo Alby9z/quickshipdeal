@@ -37,7 +37,19 @@ export async function GET(req: Request) {
         ok: true, pid: d.pid, name: d.name, images: d.images.length, descriptionLength: d.description?.length ?? 0, priceUsdCents: d.priceUsdCents,
         variants: d.variants.slice(0, 5).map((v) => ({ vid: v.vid, name: v.name, options: v.options, priceUsdCents: v.priceUsdCents, inventory: v.inventory })),
         variantCount: d.variants.length, productFields: Object.keys(r), variantFields: Object.keys(v0),
+        variantStockRaw: { inventoryNum: v0.inventoryNum ?? null, inventories: v0.inventories ?? null },
       };
+      // Sources de stock candidates (lecture seule) : on garde celle qui répond avec des quantités.
+      const probe = async (label: string, path: string, query: Record<string, string>) => {
+        try {
+          steps[label] = { ok: true, data: await cjRequest<unknown>(path, { query }) };
+        } catch (e) {
+          steps[label] = fail(label, e);
+        }
+      };
+      const vid = String(v0.vid ?? "");
+      if (vid) await probe("stockByVid", "/product/stock/queryByVid", { vid });
+      await probe("stockByPid", "/product/stock/getInventoryByPid", { pid: d.pid });
     }
   } catch (e) {
     return NextResponse.json({ ...steps, ...fail("search/detail", e) });
