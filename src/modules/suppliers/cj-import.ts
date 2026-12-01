@@ -36,7 +36,7 @@ export function cjDescriptionToText(html: string | null): string | null {
   return text || null;
 }
 
-async function uniqueSlug(base: string) {
+export async function uniqueSlug(base: string) {
   const root = slugify(base) || "produit";
   for (let i = 0; i < 50; i++) {
     const slug = i === 0 ? root : `${root}-${i + 1}`;

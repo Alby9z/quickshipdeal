@@ -7,6 +7,8 @@ import { importCjCategories } from "@/modules/suppliers/cj";
 import { applyCjCategorySuggestions } from "@/modules/suppliers/cj-category-suggestions";
 import { importCuratedEntry, relabelVariants, type CuratedOutcome } from "@/modules/suppliers/cj-curated-import";
 import { CJ_SELECTION } from "@/modules/suppliers/cj-selection";
+import { uniqueSlug } from "@/modules/suppliers/cj-import";
+import { slugify } from "@/lib/utils";
 import { bulkUpdateProducts } from "@/modules/products/service";
 
 /**
@@ -117,6 +119,23 @@ export async function GET(req: Request) {
       const rate = await db.shippingRate.create({ data: { name: "Livraison standard suivie", countries: ["FR"], priceCents: price, freeAboveCents: free, minDays, maxDays, isActive: true } });
       await audit({ action: "shipping_rate.create", entityType: "ShippingRate", entityId: rate.id, changes: { priceCents: price, freeAboveCents: free, minDays, maxDays } });
       return NextResponse.json({ ok: true, rate });
+    }
+
+    if (action === "reslug") {
+      // Adresse de page en français, tirée du nom français (produits de la sélection dont l'adresse vient encore du titre CJ anglais).
+      const names = new Map(CJ_SELECTION.map((e) => [e.pid, e.name]));
+      const rows = await db.product.findMany({ where: { supplierId: supplier.id, deletedAt: null }, select: { id: true, slug: true, supplierReference: true } });
+      const changed: string[] = [];
+      for (const p of rows) {
+        const name = names.get(p.supplierReference ?? "");
+        if (!name) continue;
+        const target = slugify(name);
+        if (!target || p.slug === target || p.slug.startsWith(`${target}-`)) continue;
+        const slug = await uniqueSlug(name);
+        await db.product.update({ where: { id: p.id }, data: { slug } });
+        changed.push(`${p.slug} → ${slug}`);
+      }
+      return NextResponse.json({ ok: true, changed: changed.length, sample: changed.slice(0, 5) });
     }
 
     if (action === "relabel") {

@@ -22,6 +22,7 @@ export const productCardInclude = {
   images: { orderBy: { position: "asc" }, take: 1 },
   primaryCategory: { select: { name: true, slug: true } },
   promotions: { include: { promotion: true } },
+  _count: { select: { variants: true } },
 } satisfies Prisma.ProductInclude;
 
 type CardRow = Prisma.ProductGetPayload<{ include: typeof productCardInclude }>;
@@ -38,6 +39,8 @@ export type ProductCardData = {
   ratingAverage: number | null;
   ratingCount: number;
   isNew: boolean;
+  /** Le produit a des variantes : le choix se fait sur la fiche produit. */
+  hasVariants: boolean;
 };
 
 export function toCard(p: CardRow): ProductCardData {
@@ -54,6 +57,7 @@ export function toCard(p: CardRow): ProductCardData {
     ratingAverage: p.ratingCount > 0 ? p.ratingAverage : null,
     ratingCount: p.ratingCount,
     isNew: p.publishedAt ? Date.now() - p.publishedAt.getTime() < 30 * 24 * 3600 * 1000 : false,
+    hasVariants: p._count.variants > 0,
   };
 }
 

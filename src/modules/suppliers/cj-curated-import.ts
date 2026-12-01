@@ -4,7 +4,7 @@ import { cjRequest } from "@/integrations/cj/client";
 import { getCjProduct } from "@/integrations/cj/catalog";
 import { applicableVatBps, priceFromMarginRule } from "@/modules/pricing/pricing";
 import { getSetting } from "@/modules/settings/service";
-import { importCjProduct, usdToEurCents } from "./cj-import";
+import { importCjProduct, uniqueSlug, usdToEurCents } from "./cj-import";
 import { CJ_SELECTION, type CjSelectionEntry } from "./cj-selection";
 import { frenchVariantLabel, hasForeignPlug } from "./variant-labels";
 
@@ -123,6 +123,7 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
     where: { id: r.productId },
     data: {
       name: entry.name,
+      slug: await uniqueSlug(entry.name),
       primaryCategoryId: category.id,
       categories: { deleteMany: {}, create: [{ categoryId: category.id }] },
       ...(freight.minDays != null && freight.maxDays != null ? { leadTimeMinDays: processingMin + freight.minDays, leadTimeMaxDays: processingMax + freight.maxDays } : {}),

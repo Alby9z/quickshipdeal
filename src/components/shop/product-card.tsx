@@ -53,9 +53,15 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
           </div>
           <Badge tone={avail.tone}>{avail.label}</Badge>
         </div>
-        <div className="flex gap-2 pt-1">
-          <AddToCartButton productId={product.id} disabled={!purchasable} className="flex-1" size="sm" />
-          <Link href={`/produit/${product.slug}`} className="inline-flex h-9 items-center rounded-xl border border-line px-3 text-xs font-semibold text-night-900 hover:bg-surface">Voir</Link>
+        <div className="flex flex-col gap-2 pt-1">
+          {product.hasVariants ? (
+            <Link href={`/produit/${product.slug}`} aria-disabled={!purchasable} className="inline-flex h-9 items-center justify-center rounded-xl bg-night-900 px-3 text-xs font-semibold text-white hover:bg-electric-500">
+              {purchasable ? "Choisir une option" : "Indisponible"}
+            </Link>
+          ) : (
+            <AddToCartButton productId={product.id} disabled={!purchasable} size="sm" label="Ajouter au panier" />
+          )}
+          <Link href={`/produit/${product.slug}`} className="inline-flex h-9 items-center justify-center rounded-xl border border-line px-3 text-xs font-semibold text-night-900 hover:bg-surface">Voir le produit</Link>
         </div>
       </div>
     </article>
