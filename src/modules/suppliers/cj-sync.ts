@@ -60,6 +60,11 @@ async function withRetry<T>(fn: () => Promise<T>, delayMs: number, attempts = 3)
   }
 }
 
+/** Quota quotidien de l'API CJ épuisé : inutile d'insister, la suite au prochain passage. */
+export function isCjQuotaExhausted(message: string) {
+  return /insufficient api points/i.test(message);
+}
+
 export type CjSyncResult = { status: "skipped"; reason: string } | { status: "done"; syncId: string; products: number; updated: number; priceChanges: number; errors: number; removed: number };
 
 /** Message CJ indiquant un produit supprimé, retiré de la vente ou inexistant. */
@@ -132,6 +137,10 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
       }
       errors++;
       if (log.length < 100) log.push(`${pid} : ${message}`);
+      if (isCjQuotaExhausted(message)) {
+        log.push(`Arrêt après ${products} produit(s) : quota quotidien de l'API CJ épuisé, la suite au prochain passage.`);
+        break;
+      }
     }
   }
   if (removed) log.push(`${removed} produit(s) retiré(s) de la vente car supprimé(s) ou indisponible(s) chez CJ.`);
