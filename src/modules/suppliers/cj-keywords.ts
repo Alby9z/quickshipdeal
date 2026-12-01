@@ -36,7 +36,7 @@ export const DEFAULT_CJ_KEYWORDS: Record<string, string[]> = {
   "high-tech-accessoires-informatiques": ["usb hub", "laptop stand", "wireless mouse", "keyboard cover", "usb c adapter", "mouse pad"],
   "high-tech-gadgets-electroniques": ["rechargeable hand warmer", "digital alarm clock", "mini fan usb", "led display gadget", "electric lighter", "magnifier"],
   "high-tech-accessoires-connectes": ["smart watch strap", "watch band silicone", "watch charging stand", "watch screen protector", "smart watch case", "nylon watch band"],
-  "high-tech-audio-et-accessoires": ["earphone case", "headphone stand", "headphone hook", "earbuds case cover", "headphone ear pads", "aux audio cable"],
+  "high-tech-audio-et-accessoires": ["earphone storage bag", "headphone stand", "headphone hook", "headphone storage case", "headphone ear pads", "aux audio cable"],
   "beaute-accessoires-beaute": ["makeup brush set", "makeup organizer", "cosmetic bag", "eyelash curler", "makeup mirror led"],
   "beaute-soin-et-hygiene": ["makeup brush set", "detangling hair brush", "shower cap", "nail care kit", "pedicure tool", "manicure set", "bath sponge", "foot file"],
   "beaute-accessoires-cheveux": ["hair clip", "hair claw", "scrunchie", "hair brush detangling", "heatless curler", "hair band"],
