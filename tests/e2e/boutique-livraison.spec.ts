@@ -112,11 +112,14 @@ test("parcours client : variantes, panier, seuil de livraison offerte, commande"
 });
 
 test("affichage mobile sans débordement horizontal", async ({ browser }) => {
-  const ctx = await browser.newContext({ ...devices["iPhone 13"] });
-  const page = await ctx.newPage();
-  for (const path of ["/", "/boutique", "/categorie/sport-loisirs-et-detente", `/produit/kalimba-test-${S}`, "/panier"]) {
-    await page.goto(path);
-    await noHorizontalScroll(page);
+  // iPhone 13 (390 px) et petit Android (360 px).
+  for (const opts of [{ ...devices["iPhone 13"] }, { ...devices["iPhone 13"], viewport: { width: 360, height: 740 } }]) {
+    const ctx = await browser.newContext(opts);
+    const page = await ctx.newPage();
+    for (const path of ["/", "/boutique", "/categorie/sport-loisirs-et-detente", `/produit/kalimba-test-${S}`, "/panier"]) {
+      await page.goto(path);
+      await noHorizontalScroll(page);
+    }
+    await ctx.close();
   }
-  await ctx.close();
 });
