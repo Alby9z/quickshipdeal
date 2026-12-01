@@ -121,6 +121,19 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, rate });
     }
 
+    if (action === "audit") {
+      // Contrôle des fiches : adresse, prix, délai, statut, variantes vendables, photos.
+      const rows = await db.product.findMany({
+        where: { supplierId: supplier.id, deletedAt: null },
+        orderBy: { createdAt: "asc" },
+        select: { slug: true, status: true, priceCents: true, costPriceCents: true, leadTimeMinDays: true, leadTimeMaxDays: true, availability: true, primaryCategory: { select: { slug: true } }, _count: { select: { images: true } }, variants: { select: { availability: true } } },
+      });
+      return NextResponse.json({
+        ok: true,
+        lines: rows.map((p) => `${p.status[0]}|${p.primaryCategory?.slug}|${p.slug}|${p.priceCents}|${p.costPriceCents}|${p.leadTimeMinDays}-${p.leadTimeMaxDays}|${p.availability}|v${p.variants.filter((v) => v.availability !== "DISCONTINUED" && v.availability !== "OUT_OF_STOCK").length}/${p.variants.length}|i${p._count.images}`),
+      });
+    }
+
     if (action === "reslug") {
       // Adresse de page en français, tirée du nom français (produits de la sélection dont l'adresse vient encore du titre CJ anglais).
       const names = new Map(CJ_SELECTION.map((e) => [e.pid, e.name]));
