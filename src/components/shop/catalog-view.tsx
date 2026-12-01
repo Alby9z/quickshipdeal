@@ -29,7 +29,6 @@ export function parseCatalogParams(sp: SearchParams, defaults: Partial<CatalogQu
     maxPrice: euros(one(sp.max)),
     available: one(sp.dispo) === "1" || undefined,
     onSale: defaults.onSale || one(sp.promo) === "1" || undefined,
-    featured: defaults.featured,
     sort: (["newest", "price_asc", "price_desc", "popular"] as const).find((s) => s === sort) ?? defaults.sort ?? "newest",
     page: clampInt(one(sp.page), 1, 500, 1),
     perPage: 24,

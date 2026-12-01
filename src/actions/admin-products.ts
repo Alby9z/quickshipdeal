@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { adminAction, str } from "@/lib/admin-action";
 import { productFormSchema } from "@/modules/products/schemas";
-import { archiveProduct, bulkUpdateProducts, saveProduct, type BulkProductOp } from "@/modules/products/service";
+import { archiveProduct, saveProduct } from "@/modules/products/service";
 import { db } from "@/lib/db";
 import { slugify } from "@/lib/utils";
 import { AppError } from "@/lib/errors";
@@ -14,7 +14,7 @@ import { assertPermission } from "@/modules/auth/session";
 function formToProduct(f: FormData) {
   const images = f.getAll("imageUrl").map((u, i) => ({ url: String(u).trim(), alt: String(f.getAll("imageAlt")[i] ?? "").trim() })).filter((i) => i.url);
   const o = Object.fromEntries([...f.entries()].filter(([k]) => !["imageUrl", "imageAlt", "categoryIds"].includes(k)));
-  return productFormSchema.parse({ ...o, images, categoryIds: f.getAll("categoryIds").map(String), trackInventory: f.get("trackInventory") === "on", noIndex: f.get("noIndex") === "on", isFeatured: f.get("isFeatured") === "on" });
+  return productFormSchema.parse({ ...o, images, categoryIds: f.getAll("categoryIds").map(String), trackInventory: f.get("trackInventory") === "on", noIndex: f.get("noIndex") === "on" });
 }
 
 export const saveProductAction = adminAction<{ id: string; warnings: string[] }>("product:write", async (user, f) => {
@@ -106,15 +106,4 @@ export const stockAction = adminAction("inventory:write", async (user, f) => {
     await audit({ actorId: user.id, action: "inventory.update", entityType: "Product", entityId: productId, changes: { quantity, availability } }, tx);
   });
   return { message: "Stock mis à jour", revalidate: ["/admin/stocks"] };
-});
-
-const BULK_OPS: Record<BulkProductOp, string> = { publish: "publié(s)", unpublish: "repassé(s) en brouillon", feature: "ajouté(s) à « Notre sélection »", unfeature: "retiré(s) de « Notre sélection »" };
-export const bulkProductsAction = adminAction("product:write", async (user, f) => {
-  const op = str(f, "op") as BulkProductOp;
-  if (!(op in BULK_OPS)) throw new AppError("Action inconnue.");
-  const ids = f.getAll("ids").map(String).filter(Boolean);
-  if (!ids.length) throw new AppError("Cochez au moins un produit.");
-  const r = await bulkUpdateProducts(ids, op, user.id);
-  const refused = r.refused.length ? ` Non publiés : ${r.refused.slice(0, 5).map((x) => `${x.name} (${x.reason})`).join(" ; ")}${r.refused.length > 5 ? "…" : ""}` : "";
-  return { message: `${r.done} produit(s) ${BULK_OPS[op]}.${refused}`, revalidate: ["/admin/produits", "/", "/boutique", "/selection"] };
 });

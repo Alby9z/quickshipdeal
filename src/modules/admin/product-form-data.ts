@@ -21,7 +21,7 @@ export async function productToForm(id: string): Promise<ProductFormValues | nul
     id: p.id, name: p.name, slug: p.slug, sku: p.sku, brand: p.brand ?? "", shortDescription: p.shortDescription ?? "", description: p.description ?? "",
     status: p.status, primaryCategoryId: p.primaryCategoryId ?? "", categoryIds: p.categories.map((c) => c.categoryId),
     priceCents: centsToInput(p.priceCents), costPriceCents: centsToInput(p.costPriceCents), salePriceCents: centsToInput(p.salePriceCents), compareAtCents: centsToInput(p.compareAtCents),
-    saleStartsAt: dt(p.saleStartsAt), saleEndsAt: dt(p.saleEndsAt), vatRateBps: String(p.vatRateBps), availability: p.availability, trackInventory: p.trackInventory, isFeatured: p.isFeatured,
+    saleStartsAt: dt(p.saleStartsAt), saleEndsAt: dt(p.saleEndsAt), vatRateBps: String(p.vatRateBps), availability: p.availability, trackInventory: p.trackInventory,
     stockQuantity: n(p.inventory?.quantity), lowStockThreshold: n(p.inventory?.lowStockThreshold), weightGrams: n(p.weightGrams), lengthMm: n(p.lengthMm), widthMm: n(p.widthMm), heightMm: n(p.heightMm),
     leadTimeMinDays: n(p.leadTimeMinDays), leadTimeMaxDays: n(p.leadTimeMaxDays), supplierId: p.supplierId ?? "", supplierReference: p.supplierReference ?? "",
     originCountry: p.originCountry ?? "", euResponsiblePerson: p.euResponsiblePerson ?? "", safetyInformation: p.safetyInformation ?? "",
