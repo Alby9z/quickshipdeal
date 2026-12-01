@@ -16,7 +16,8 @@ const WORDS: Record<string, string> = {
   gold: "Or", golden: "Doré", transparent: "Transparent", clear: "Transparent", coffee: "Café", camel: "Camel", apricot: "Abricot",
   wine: "Bordeaux", ivory: "Ivoire", champagne: "Champagne", camouflage: "Camouflage", multicolor: "Multicolore", colorful: "Multicolore",
   wood: "Bois", natural: "Naturel", light: "clair", dark: "foncé", style: "Modèle", set: "Lot", pcs: "pièces", pieces: "pièces",
-  pounds: "livres", large: "Grand", small: "Petit", medium: "Moyen",
+  pounds: "livres", with: "et", and: "et", butterfly: "papillon", heart: "cœur", peach: "pêcher", dream: "rêve", ribbon: "ruban",
+  steel: "acier", strip: "bracelet", deer: "Cerf", owl: "Hibou", cow: "Vache", elephant: "Éléphant", combo: "", large: "Grand", small: "Petit", medium: "Moyen",
 };
 
 function translate(value: string): string {
@@ -24,7 +25,7 @@ function translate(value: string): string {
   if (!v) return v;
   const phrase = PHRASES[v.toLowerCase()];
   if (phrase) return phrase;
-  const out = v.split(/\s+/).map((w) => WORDS[w.toLowerCase()] ?? w).join(" ");
+  const out = v.split(/\s+/).map((w) => WORDS[w.toLowerCase()] ?? w).filter(Boolean).join(" ");
   return out.charAt(0).toUpperCase() + out.slice(1);
 }
 
@@ -33,4 +34,10 @@ export function frenchVariantLabel(options: unknown, fallback: string): string {
   const values = Object.values(options as Record<string, unknown>).filter((x): x is string => typeof x === "string" && x.trim() !== "");
   if (!values.length) return fallback;
   return values.map(translate).join(" / ").slice(0, 120);
+}
+
+/** Variante à prise électrique hors Europe (la boutique livre en France). */
+export function hasForeignPlug(options: unknown): boolean {
+  if (!options || typeof options !== "object") return false;
+  return Object.values(options as Record<string, unknown>).some((x) => typeof x === "string" && ["US", "UK", "AU", "JP"].includes(x.trim().toUpperCase()));
 }

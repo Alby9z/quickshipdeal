@@ -6,16 +6,20 @@ import { applicableVatBps, priceFromMarginRule } from "@/modules/pricing/pricing
 import { getSetting } from "@/modules/settings/service";
 import { importCjProduct, usdToEurCents } from "./cj-import";
 import { CJ_SELECTION, type CjSelectionEntry } from "./cj-selection";
-import { frenchVariantLabel } from "./variant-labels";
+import { frenchVariantLabel, hasForeignPlug } from "./variant-labels";
 
-/** Remplace les noms de variantes CJ (titre anglais complet) par « Couleur / Taille » en français. */
+/**
+ * Remplace les noms de variantes CJ (titre anglais complet) par « Couleur / Taille » en français,
+ * et retire de la vente les variantes à prise électrique non européenne (US, UK, AU, JP).
+ */
 export async function relabelVariants(productId: string) {
-  const variants = await db.productVariant.findMany({ where: { productId }, select: { id: true, name: true, options: true } });
+  const variants = await db.productVariant.findMany({ where: { productId }, select: { id: true, name: true, options: true, availability: true } });
   let changed = 0;
   for (const v of variants) {
     const name = frenchVariantLabel(v.options, v.name);
-    if (name !== v.name) {
-      await db.productVariant.update({ where: { id: v.id }, data: { name } });
+    const foreignPlug = hasForeignPlug(v.options);
+    if (name !== v.name || (foreignPlug && v.availability !== "DISCONTINUED")) {
+      await db.productVariant.update({ where: { id: v.id }, data: { name, ...(foreignPlug ? { availability: "DISCONTINUED" as const } : {}) } });
       changed++;
     }
   }

@@ -11,3 +11,11 @@ describe("libellés de variantes CJ en français", () => {
     expect(frenchVariantLabel({}, "Repli")).toBe("Repli");
   });
 });
+
+describe("prises électriques", () => {
+  it("repère les prises hors Europe", async () => {
+    const { hasForeignPlug } = await import("./variant-labels");
+    expect(hasForeignPlug({ Color: "Silver", "Electrical outlet": "UK" })).toBe(true);
+    expect(hasForeignPlug({ Size: "EU", Color: "Black" })).toBe(false);
+  });
+});
