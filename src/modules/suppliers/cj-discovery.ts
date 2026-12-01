@@ -83,7 +83,9 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
   const counts = await countsByCategory(supplierId);
   const queue = subs
     .map((c) => ({ ...c, have: counts.get(c.id) ?? 0 }))
-    .filter((c) => c.have < targetPerCategory)
+    // Univers enfants : marquage CE non attesté par CJ, les produits ne pourraient pas être publiés → non recherchés,
+    // sauf demande explicite pour une sous-catégorie donnée.
+    .filter((c) => c.have < targetPerCategory && (onlySlug || !c.slug.startsWith("enfants-")))
     .sort((a, b) => a.have - b.have);
   const seen = await examined(supplierId);
   const existing = await db.product.findMany({ where: { supplierId, deletedAt: null }, select: { supplierProducts: { select: { externalProductId: true }, take: 1 } } });

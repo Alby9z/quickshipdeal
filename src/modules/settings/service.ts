@@ -73,7 +73,7 @@ export type CjSettings = z.infer<typeof cjSchema>;
  * Modifiable depuis l'administration : aucune modification de code nécessaire pour enrichir le catalogue.
  */
 export const catalogSchema = z.object({
-  targetPerCategory: z.number().int().min(1).max(100).default(18),
+  targetPerCategory: z.number().int().min(1).max(100).default(15),
   cjKeywords: z.record(z.string(), z.array(z.string().min(2).max(60)).max(20)).default({}),
   /** Prix d'achat CJ minimal et maximal (USD) des produits proposés : en dessous, le transport rend la vente déficitaire. */
   minCostUsd: z.number().min(0).max(1000).default(4),

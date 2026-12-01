@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { cjRequest } from "@/integrations/cj/client";
-import { getCjProduct } from "@/integrations/cj/catalog";
+import { getCjProduct, getCjStock, withStock } from "@/integrations/cj/catalog";
 import { applicableVatBps, priceFromMarginRule } from "@/modules/pricing/pricing";
 import { getSetting } from "@/modules/settings/service";
 import { importCjProduct, uniqueSlug, usdToEurCents } from "./cj-import";
@@ -100,13 +100,12 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   const [{ usdToEurRate }, tax] = await Promise.all([getSetting("cj"), getSetting("tax")]);
   if (!usdToEurRate) return { pid: entry.pid, status: "skipped", reason: "taux USD → EUR non renseigné" };
 
-  const detail = await getCjProduct(entry.pid);
+  // Détail sans stock d'abord : le stock n'est lu que si le transport et la marge passent (économise un appel CJ).
+  let detail = await getCjProduct(entry.pid, { stock: false });
   if (!detail.images.length) return { pid: entry.pid, status: "skipped", reason: "aucune photo CJ" };
   const heaviest = heaviestVariant(detail.variants);
   const firstVid = heaviest?.vid;
   if (!firstVid) return { pid: entry.pid, status: "skipped", reason: "aucune variante CJ" };
-  const inStock = detail.variants.some((v) => (v.inventory ?? 0) > 0);
-  if (!inStock) return { pid: entry.pid, status: "skipped", reason: "rupture de stock chez CJ" };
 
   const freight = await cheapestFreightToFrance(firstVid);
   if (!freight) return { pid: entry.pid, status: "skipped", reason: "aucun transporteur CJ vers la France" };
@@ -125,6 +124,10 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   if (worst.margin < MIN_MARGIN_CENTS) {
     return { pid: entry.pid, status: "skipped", reason: `marge insuffisante après transport (${(worst.margin / 100).toFixed(2)} €, transport ${(freightCents / 100).toFixed(2)} €)` };
   }
+
+  detail = withStock(detail, await getCjStock(detail.pid));
+  const inStock = detail.variants.some((v) => (v.inventory ?? 0) > 0);
+  if (!inStock) return { pid: entry.pid, status: "skipped", reason: "rupture de stock chez CJ" };
 
   const r = await importCjProduct(supplierId, entry.pid, undefined, detail);
   await relabelVariants(r.productId);
