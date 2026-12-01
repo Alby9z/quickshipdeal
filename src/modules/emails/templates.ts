@@ -84,6 +84,8 @@ export type EmailPayloads = {
   abandoned_cart: { cartUrl: string; unsubscribeUrl: string };
   admin_alert: { title: string; body: string; url?: string };
   contact_received: { name: string; subject: string; ticketNumber: string };
+  security_alert: { name: string; event: SecurityEventType; at: string };
+  return_update: { returnNumber: string; orderNumber: string; status: string; message?: string | null; url: string };
 };
 export type EmailType = keyof EmailPayloads;
 
@@ -109,9 +111,19 @@ export const EMAIL_TYPE_LABELS: Record<EmailType, string> = {
   abandoned_cart: "Panier abandonné",
   admin_alert: "Alerte administrateur",
   contact_received: "Accusé de réception contact",
+  security_alert: "Alerte de sécurité du compte",
+  return_update: "Mise à jour d'une demande de retour",
 };
 
 /** E-mails marketing : nécessitent un consentement explicite. */
+export type SecurityEventType = "2fa_enabled" | "2fa_disabled" | "2fa_reset_by_admin" | "backup_codes_regenerated";
+export const SECURITY_EVENT_LABELS: Record<SecurityEventType, string> = {
+  "2fa_enabled": "Double authentification activée",
+  "2fa_disabled": "Double authentification désactivée",
+  "2fa_reset_by_admin": "Double authentification réinitialisée par le support",
+  backup_codes_regenerated: "Nouveaux codes de secours générés",
+};
+
 export const MARKETING_TYPES: EmailType[] = ["abandoned_cart"];
 
 export function renderEmail<T extends EmailType>(type: T, data: EmailPayloads[T], ctx: EmailContext, intro?: string | null) {
@@ -201,6 +213,15 @@ export function renderEmail<T extends EmailType>(type: T, data: EmailPayloads[T]
     case "admin_alert": {
       const x = d as EmailPayloads["admin_alert"];
       return L(`[Alerte] ${x.title}`, p(esc(x.body)), x.url ? { label: "Ouvrir", url: x.url } : undefined);
+    }
+    case "security_alert": {
+      const x = d as EmailPayloads["security_alert"];
+      const what = SECURITY_EVENT_LABELS[x.event];
+      return L(`Sécurité de votre compte : ${what.toLowerCase()}`, p(`Bonjour ${esc(x.name)},`) + p(`${esc(what)} sur votre compte QuickShipDeals le ${esc(x.at)}.`) + p("Si vous êtes à l'origine de cette action, aucune démarche n'est nécessaire. Sinon, changez immédiatement votre mot de passe et contactez-nous."), { label: "Gérer la sécurité de mon compte", url: `${ctx.siteUrl}/compte/profil#securite` });
+    }
+    case "return_update": {
+      const x = d as EmailPayloads["return_update"];
+      return L(`Demande ${x.returnNumber} : ${x.status}`, p(`Votre demande concernant la commande ${esc(x.orderNumber)} a été mise à jour.`) + p(`Nouveau statut : <strong>${esc(x.status)}</strong>`) + (x.message ? `<div style="white-space:pre-wrap;line-height:1.6;margin:0 0 14px">${esc(x.message)}</div>` : ""), { label: "Voir ma demande", url: x.url });
     }
     case "contact_received": {
       const x = d as EmailPayloads["contact_received"];

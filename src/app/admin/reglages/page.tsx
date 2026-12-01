@@ -4,7 +4,7 @@ import { AdminTitle, Panel } from "@/components/admin/ui";
 import { AdminForm } from "@/components/admin/action-form";
 import { Input, Select, Checkbox, Field, Textarea } from "@/components/ui/form";
 import { Alert, Badge } from "@/components/ui/misc";
-import { saveBusinessSettingsAction, saveTaxSettingsAction, saveStoreSettingsAction } from "@/actions/admin-content";
+import { saveBusinessSettingsAction, saveTaxSettingsAction, saveStoreSettingsAction, saveSecuritySettingsAction } from "@/actions/admin-content";
 import { integrationStatus } from "@/lib/env";
 
 export const metadata = { title: "Paramètres" };
@@ -29,7 +29,7 @@ const INTEGRATIONS: [string, keyof ReturnType<typeof integrationStatus>, string]
 
 export default async function Settings() {
   await requireStaff("settings:write");
-  const [b, t, s, checklist] = await Promise.all([getSetting("business"), getSetting("tax"), getSetting("store"), launchChecklist()]);
+  const [b, t, s, sec, checklist] = await Promise.all([getSetting("business"), getSetting("tax"), getSetting("store"), getSetting("security"), launchChecklist()]);
   const st = integrationStatus();
   return (
     <div className="space-y-6">
@@ -74,6 +74,16 @@ export default async function Settings() {
           </div>
           <Checkbox name="allowGuestCheckout" label="Autoriser la commande sans compte" defaultChecked={s.allowGuestCheckout} />
           <Checkbox name="abandonedCartEnabled" label="Relancer les paniers abandonnés (uniquement clients ayant accepté les e-mails marketing)" defaultChecked={s.abandonedCartEnabled} />
+        </AdminForm>
+      </Panel>
+      <Panel title="Sécurité des comptes de l'équipe">
+        <p className="mb-3 text-sm text-muted">
+          Double authentification (code à 6 chiffres) : facultative pour les clients, recommandée pour l&apos;équipe.
+          Une fois exigée, un compte admin/support sans 2FA n&apos;a plus aucune permission tant qu&apos;il ne l&apos;a pas activée.
+          Votre propre 2FA doit être active pour l&apos;exiger (garde-fou anti-verrouillage).
+        </p>
+        <AdminForm action={saveSecuritySettingsAction} submit="Enregistrer">
+          <Checkbox name="adminRequire2fa" label="Exiger la 2FA pour tous les comptes de l'équipe" defaultChecked={sec.adminRequire2fa} />
         </AdminForm>
       </Panel>
       <Panel title="Intégrations">

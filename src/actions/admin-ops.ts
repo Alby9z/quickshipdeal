@@ -115,6 +115,15 @@ export const customerBlockAction = adminAction("customer:write", async (user, f)
   return { message: isBlocked ? "Compte bloqué" : "Compte débloqué", revalidate: [`/admin/clients/${id}`] };
 });
 
+export const customerResetTwoFactorAction = adminAction("customer:write", async (user, f) => {
+  const id = str(f, "userId");
+  if (str(f, "confirm") !== "REINITIALISER") throw new AppError("Tapez REINITIALISER pour confirmer.");
+  if (id === user.id) throw new AppError("Vous ne pouvez pas réinitialiser votre propre 2FA : utilisez vos codes de secours.");
+  const { resetTwoFactorByAdmin } = await import("@/modules/auth/security-events");
+  await resetTwoFactorByAdmin(id, user.id);
+  return { message: "2FA réinitialisée, sessions révoquées, client prévenu par e-mail", revalidate: [`/admin/clients/${id}`] };
+});
+
 export const customerNoteAction = adminAction("customer:write", async (user, f) => {
   const userId = str(f, "userId");
   await db.customerProfile.upsert({ where: { userId }, create: { userId, notesInternal: optStr(f, "notes") }, update: { notesInternal: optStr(f, "notes") } });

@@ -10,7 +10,7 @@ import { formatEuros } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
 import { ORDER_STATUS_LABELS, PAID_STATUSES } from "@/modules/orders/status";
 import { ORDER_TONE } from "@/components/admin/status";
-import { customerBlockAction, customerNoteAction, customerAnonymizeAction } from "@/actions/admin-ops";
+import { customerBlockAction, customerNoteAction, customerAnonymizeAction, customerResetTwoFactorAction } from "@/actions/admin-ops";
 
 export const metadata = { title: "Client" };
 
@@ -24,7 +24,7 @@ export default async function Customer({ params }: { params: Promise<{ id: strin
   const canWrite = hasPermission(user, "customer:write");
   return (
     <>
-      <AdminTitle title={u.name} description={<>{u.email} · inscrit le {formatDate(u.createdAt)} {u.isBlocked && <Badge tone="red">Bloqué</Badge>} {u.anonymizedAt && <Badge>Anonymisé</Badge>}</>} actions={<Link href="/admin/clients" className="text-sm text-muted">← Clients</Link>} />
+      <AdminTitle title={u.name} description={<>{u.email} · inscrit le {formatDate(u.createdAt)} {u.isBlocked && <Badge tone="red">Bloqué</Badge>} {u.twoFactorEnabled && <Badge tone="green">2FA active</Badge>} {u.anonymizedAt && <Badge>Anonymisé</Badge>}</>} actions={<Link href="/admin/clients" className="text-sm text-muted">← Clients</Link>} />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Stat label="Commandes payées" value={paid.length} />
         <Stat label="Montant net dépensé" value={formatEuros(spent)} tone="green" />
@@ -60,6 +60,13 @@ export default async function Customer({ params }: { params: Promise<{ id: strin
               <Panel title="RGPD">
                 <a href={`/api/admin/clients/${u.id}/export`} className="text-sm font-semibold text-electric-600">Exporter les données (JSON)</a>
                 <AdminForm action={customerBlockAction} submit={u.isBlocked ? "Débloquer le compte" : "Bloquer le compte"} variant="outline" className="mt-4"><input type="hidden" name="userId" value={u.id} /><input type="hidden" name="block" value={u.isBlocked ? "false" : "true"} /></AdminForm>
+                {u.twoFactorEnabled && (
+                  <AdminForm action={customerResetTwoFactorAction} submit="Réinitialiser la 2FA" variant="outline" className="mt-4" confirm="Identité du client vérifiée ? Ses sessions seront révoquées.">
+                    <input type="hidden" name="userId" value={u.id} />
+                    <p className="text-xs text-muted">À utiliser uniquement si le client a perdu son téléphone ET ses codes de secours, après vérification de son identité. Le client est prévenu par e-mail.</p>
+                    <Input name="confirm" placeholder="Tapez REINITIALISER" />
+                  </AdminForm>
+                )}
                 {!u.anonymizedAt && (
                   <AdminForm action={customerAnonymizeAction} submit="Anonymiser définitivement" variant="danger" className="mt-4" confirm="Action irréversible. Continuer ?">
                     <input type="hidden" name="userId" value={u.id} />

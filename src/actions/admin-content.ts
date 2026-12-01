@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { slugify } from "@/lib/utils";
 import { audit } from "@/modules/audit/service";
-import { businessSchema, taxSchema, storeSchema, setSetting } from "@/modules/settings/service";
+import { businessSchema, taxSchema, storeSchema, securitySchema, setSetting } from "@/modules/settings/service";
 import { ROLES, type PermissionKey } from "@/modules/auth/permissions";
 import type { ContentStatus } from "@prisma/client";
 
@@ -99,6 +99,16 @@ export const saveStoreSettingsAction = adminAction("settings:write", async (user
   await setSetting("store", v, user.id);
   await audit({ actorId: user.id, action: "settings.store", entityType: "AppSetting", entityId: "store", changes: v });
   return { message: "Paramètres boutique enregistrés", revalidate: ["/admin/reglages", "/"] };
+});
+
+export const saveSecuritySettingsAction = adminAction("settings:write", async (user, f) => {
+  const v = securitySchema.parse({ adminRequire2fa: bool(f, "adminRequire2fa") });
+  // Garde-fou anti-verrouillage : on ne peut exiger la 2FA que si son propre compte l'a déjà activée.
+  if (v.adminRequire2fa && !user.twoFactorEnabled)
+    throw new AppError("Activez d'abord la double authentification sur votre propre compte (Mon compte → Profil) avant de l'exiger pour l'équipe.");
+  await setSetting("security", v, user.id);
+  await audit({ actorId: user.id, action: "settings.security", entityType: "AppSetting", entityId: "security", changes: v });
+  return { message: v.adminRequire2fa ? "2FA désormais obligatoire pour l'équipe" : "2FA facultative pour l'équipe", revalidate: ["/admin/reglages"] };
 });
 
 // ─────────── Administrateurs et rôles ───────────
