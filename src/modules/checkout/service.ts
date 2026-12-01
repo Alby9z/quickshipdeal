@@ -33,6 +33,9 @@ export async function startCheckout(input: CheckoutInput) {
     throw new AppError("Ce mode de livraison n'est pas disponible pour ce pays.");
   if (view.totals.totalCents < 50) throw new AppError("Montant de commande trop faible.");
 
+  // Anti double paiement : une seule session de paiement ouverte par client à la fois.
+  await supersedePendingCheckouts(stripe, { userId: user?.id ?? null, email: input.email });
+
   const billing = input.billingSameAsShipping ? input.shipping : input.billing!;
   const guestAccessToken = randomToken(18);
 
@@ -106,6 +109,35 @@ export async function startCheckout(input: CheckoutInput) {
     await releaseOrder(order.id, "Échec de création du paiement");
     throw new AppError("Le paiement n'a pas pu être initialisé. Merci de réessayer.");
   }
+}
+
+/**
+ * Avant d'ouvrir un nouveau paiement : expire chez Stripe les sessions encore ouvertes du même client
+ * (double clic, retour arrière, deuxième onglet) et libère leur stock. Si l'une d'elles vient d'être
+ * payée, on refuse le nouveau paiement : le client serait débité deux fois.
+ */
+export async function supersedePendingCheckouts(
+  stripe: Pick<Stripe, "checkout">,
+  who: { userId: string | null; email: string },
+  now = new Date(),
+) {
+  const pending = await db.order.findMany({
+    where: {
+      status: "PENDING_PAYMENT",
+      stripeCheckoutSessionId: { not: null },
+      createdAt: { gte: new Date(now.getTime() - 2 * 3600 * 1000) },
+      ...(who.userId ? { userId: who.userId } : { userId: null, email: { equals: who.email, mode: "insensitive" as const } }),
+    },
+    select: { id: true, number: true, stripeCheckoutSessionId: true },
+  });
+  for (const o of pending) {
+    const session = await stripe.checkout.sessions.retrieve(o.stripeCheckoutSessionId!);
+    if (session.status === "complete" || session.payment_status === "paid")
+      throw new AppError(`Votre commande ${o.number} vient d'être payée : vérifiez vos e-mails avant de repasser commande.`, "ALREADY_PAID", 409);
+    if (session.status === "open") await stripe.checkout.sessions.expire(session.id);
+    await releaseOrder(o.id, "Remplacée par une nouvelle tentative de paiement");
+  }
+  return pending.length;
 }
 
 async function createStripeSession(orderId: string): Promise<Stripe.Checkout.Session> {
