@@ -43,9 +43,9 @@ export async function makePendingOrder(opts: { quantity?: number; createdAt?: Da
   return { order, product: p, quantity };
 }
 
-export function checkoutCompletedEvent(order: { id: string; totalCents: number; stripeCheckoutSessionId: string | null }, id = `evt_test_${Date.now()}`, amount = order.totalCents) {
+export function checkoutCompletedEvent(order: { id: string; totalCents: number; stripeCheckoutSessionId: string | null }, id = `evt_test_${Date.now()}`, amount = order.totalCents, livemode = true) {
   return {
-    id, type: "checkout.session.completed", object: "event", api_version: "2024-06-20", created: Math.floor(Date.now() / 1000), livemode: false, pending_webhooks: 0, request: null,
+    id, type: "checkout.session.completed", object: "event", api_version: "2024-06-20", created: Math.floor(Date.now() / 1000), livemode, pending_webhooks: 0, request: null,
     data: { object: { id: order.stripeCheckoutSessionId, object: "checkout.session", payment_status: "paid", status: "complete", amount_total: amount, currency: "eur", metadata: { orderId: order.id }, client_reference_id: order.id, payment_intent: `pi_test_${order.id}`, payment_method_types: ["card"] } },
   } as never;
 }

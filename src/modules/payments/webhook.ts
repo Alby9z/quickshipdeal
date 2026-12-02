@@ -46,7 +46,7 @@ async function dispatch(tx: Tx, event: Stripe.Event, after: AfterCommit) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {
       const s = event.data.object as Stripe.Checkout.Session;
-      if (s.payment_status === "paid") await markOrderPaid(tx, s, after);
+      if (s.payment_status === "paid") await markOrderPaid(tx, s, after, event.livemode);
       break;
     }
     case "checkout.session.async_payment_failed": {
@@ -94,7 +94,11 @@ async function dispatch(tx: Tx, event: Stripe.Event, after: AfterCommit) {
   }
 }
 
-async function markOrderPaid(tx: Tx, s: Stripe.Checkout.Session, after: AfterCommit) {
+/**
+ * `livemode` = false : paiement Stripe en mode test (carte de test). La commande est alors marquée
+ * « test » (exclue des ventes et statistiques) et n'est JAMAIS transmise au fournisseur.
+ */
+async function markOrderPaid(tx: Tx, s: Stripe.Checkout.Session, after: AfterCommit, livemode = true) {
   const orderId = s.metadata?.orderId ?? s.client_reference_id;
   // Session étrangère à la boutique (ex. `stripe trigger`, autre intégration) : rien à faire.
   // On répond 200 pour que Stripe ne réessaie pas indéfiniment ; les vraies erreurs restent en 500.
@@ -111,7 +115,9 @@ async function markOrderPaid(tx: Tx, s: Stripe.Checkout.Session, after: AfterCom
 
   // Contrôle de cohérence : montant et devise doivent correspondre exactement.
   if (s.amount_total !== order.totalCents || (s.currency ?? "").toUpperCase() !== order.currency) {
-    await notifyAdmins({ level: "error", type: "payment_mismatch", title: `Montant incohérent — ${order.number}`, body: `Stripe : ${s.amount_total} ${s.currency}, commande : ${order.totalCents} ${order.currency}`, link: `/admin/commandes/${order.id}` }, tx);
+    // Alerte écrite hors transaction : la transaction est annulée juste après (Stripe réessaiera),
+    // l'alerte doit survivre à cette annulation.
+    await notifyAdmins({ level: "error", type: "payment_mismatch", title: `Montant incohérent — ${order.number}`, body: `Stripe : ${s.amount_total} ${s.currency}, commande : ${order.totalCents} ${order.currency}`, link: `/admin/commandes/${order.id}` }).catch(() => undefined);
     throw new Error(`Montant payé incohérent pour la commande ${order.number}`);
   }
 
@@ -124,8 +130,9 @@ async function markOrderPaid(tx: Tx, s: Stripe.Checkout.Session, after: AfterCom
   });
   await tx.order.update({
     where: { id: order.id },
-    data: { paymentStatus: "SUCCEEDED", paidAt: new Date(), stripePaymentIntentId: piId, stripeCheckoutSessionId: s.id },
+    data: { paymentStatus: "SUCCEEDED", paidAt: new Date(), stripePaymentIntentId: piId, stripeCheckoutSessionId: s.id, ...(livemode ? {} : { isTest: true }) },
   });
+  const isTest = !livemode || order.isTest;
 
   // Stock : la réservation devient une sortie définitive.
   for (const i of order.items) {
@@ -144,8 +151,11 @@ async function markOrderPaid(tx: Tx, s: Stripe.Checkout.Session, after: AfterCom
       await tx.product.update({ where: { id: i.productId! }, data: { availability: after.quantity - after.reserved <= 0 ? "OUT_OF_STOCK" : "LOW_STOCK" } });
     }
   }
-  for (const i of order.items) {
-    if (i.productId) await tx.product.update({ where: { id: i.productId }, data: { salesCount: { increment: i.quantity } } });
+  // Les ventes de test ne comptent pas dans les meilleures ventes.
+  if (!isTest) {
+    for (const i of order.items) {
+      if (i.productId) await tx.product.update({ where: { id: i.productId }, data: { salesCount: { increment: i.quantity } } });
+    }
   }
   if (order.couponId) await tx.coupon.update({ where: { id: order.couponId }, data: { usedCount: { increment: 1 } } });
   if (order.userId) await tx.cart.updateMany({ where: { userId: order.userId, status: "active" }, data: { status: "converted" } });
@@ -167,6 +177,11 @@ async function markOrderPaid(tx: Tx, s: Stripe.Checkout.Session, after: AfterCom
       idempotencyKey: `invoice_available:${invoice.id}`,
       relatedOrderId: full.id,
     });
+    if (isTest) {
+      // Paiement de test : aucune transmission fournisseur, même si la transmission CJ est activée.
+      await notifyAdmins({ level: "info", type: "test_order_paid", title: `Commande de test payée — ${full.number}`, body: "Paiement Stripe en mode test : commande marquée « test », non transmise au fournisseur.", link: `/admin/commandes/${full.id}` });
+      return;
+    }
     // Déclenchement du traitement fournisseur (asynchrone, avec tentatives).
     const queued = await enqueue(QUEUES.supplierOrders, "place", { orderId: full.id }, `supplier-order:${full.id}`).catch(() => false);
     if (!queued) {

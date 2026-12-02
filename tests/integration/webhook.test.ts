@@ -48,6 +48,22 @@ describe("webhook Stripe : passage au statut payé", () => {
     expect(await db.processedWebhookEvent.count({ where: { id: "evt_bad" } })).toBe(0); // Stripe pourra réessayer
   });
 
+  it("paiement Stripe en mode test : commande marquée test, hors meilleures ventes, jamais transmise au fournisseur", async () => {
+    const { order, product } = await makePendingOrder({ quantity: 1 });
+    await handleStripeEvent(checkoutCompletedEvent(order, "evt_testmode", order.totalCents, false));
+    const o = await db.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect(o).toMatchObject({ isTest: true, paymentStatus: "SUCCEEDED", status: "CONFIRMED" });
+    expect((await db.product.findUniqueOrThrow({ where: { id: product.id } })).salesCount).toBe(0);
+    expect(await db.notification.count({ where: { type: "test_order_paid" } })).toBe(1);
+    expect(await db.notification.count({ where: { type: "supplier_order_manual" } })).toBe(0);
+  });
+
+  it("montant incohérent : l'alerte administrateur survit à l'annulation de la transaction", async () => {
+    const { order } = await makePendingOrder();
+    await expect(handleStripeEvent(checkoutCompletedEvent(order, "evt_bad_alert", order.totalCents - 1))).rejects.toThrow(/incohérent/);
+    expect(await db.notification.count({ where: { type: "payment_mismatch" } })).toBe(1);
+  });
+
   it("numérote les factures sans trou", async () => {
     const a = await makePendingOrder({ quantity: 1 });
     const b = await makePendingOrder({ quantity: 1 });
