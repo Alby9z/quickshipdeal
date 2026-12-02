@@ -93,6 +93,18 @@ const SECTIONS: Record<string, string> = {
   rowCounts: `SELECT relname AS t, n_live_tup::int AS "estimatedRows" FROM pg_stat_user_tables WHERE schemaname = 'public' ORDER BY relname`,
 };
 
+/** Empreintes du schéma réel, table par table, pour comparaison avec une base construite à partir des migrations. */
+const FINGERPRINT: Record<string, string> = {
+  tables: `SELECT c.relname AS t,
+      md5(coalesce((SELECT string_agg(column_name || ':' || udt_name || ':' || is_nullable || ':' || coalesce(column_default, ''), '|' ORDER BY column_name)
+                    FROM information_schema.columns WHERE table_schema = 'public' AND table_name = c.relname), '')) AS cols,
+      md5(coalesce((SELECT string_agg(conname || ':' || pg_get_constraintdef(oid), '|' ORDER BY conname) FROM pg_constraint WHERE conrelid = c.oid), '')) AS cons,
+      md5(coalesce((SELECT string_agg(indexname || ':' || indexdef, '|' ORDER BY indexname) FROM pg_indexes WHERE schemaname = 'public' AND tablename = c.relname), '')) AS idx
+    FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' ORDER BY 1`,
+  enums: `SELECT t.typname AS name, md5(string_agg(e.enumlabel, '|' ORDER BY e.enumsortorder)) AS labels
+          FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid WHERE t.typnamespace = 'public'::regnamespace GROUP BY 1 ORDER BY 1`,
+};
+
 /** Contrôles métier (comptages uniquement). */
 const CHECKS: Record<string, string> = {
   counts: `SELECT
@@ -184,7 +196,7 @@ const CHECKS: Record<string, string> = {
   priceHistory: `SELECT source, field, count(*)::int AS n, max("createdAt") AS last FROM "PriceHistory" GROUP BY 1, 2 ORDER BY 1, 2`,
   priceHistoryOrphans: `SELECT count(*)::int AS n FROM "PriceHistory" ph WHERE ph."variantId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "ProductVariant" v WHERE v.id = ph."variantId")`,
   settings: `SELECT key, CASE WHEN key ILIKE '%secret%' OR key ILIKE '%token%' OR key ILIKE '%key%' THEN '[masqué]' ELSE left(value::text, 400) END AS value, "updatedAt"
-             FROM "AppSetting" WHERE key NOT ILIKE '%secret%' AND key NOT ILIKE '%token%' ORDER BY 1`,
+             FROM "AppSetting" WHERE key NOT IN ('business') AND key NOT ILIKE '%secret%' AND key NOT ILIKE '%token%' ORDER BY 1`,
   integrationTokens: `SELECT provider, "accessTokenExpiresAt" < now() AS "accessExpired", "refreshTokenExpiresAt" < now() AS "refreshExpired",
                         ("refreshToken" IS NOT NULL) AS "hasRefresh", "updatedAt" FROM "IntegrationToken"`,
   settingKeys: `SELECT key, "updatedAt" FROM "AppSetting" ORDER BY 1`,
@@ -228,7 +240,7 @@ export async function GET(req: Request) {
   if (!authorized(params.get("key"))) return new NextResponse("Not found", { status: 404 });
   const part = params.get("part") ?? "schema";
   const only = params.get("only")?.split(",");
-  const base = part === "checks" ? CHECKS : SECTIONS;
+  const base = part === "checks" ? CHECKS : part === "fingerprint" ? FINGERPRINT : SECTIONS;
   const queries = only ? Object.fromEntries(Object.entries(base).filter(([k]) => only.includes(k))) : base;
   try {
     const result = await runAll(queries);
