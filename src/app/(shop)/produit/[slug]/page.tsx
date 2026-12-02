@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight, Clock, ImageOff, ShieldCheck, Star, Truck } from "lucide-react";
+import { ChevronRight, RotateCcw, ShieldCheck, Star, Truck } from "lucide-react";
 import { getApprovedReviews, getProductBySlug, getRelatedProducts } from "@/modules/catalog/repository";
 import { getCurrentUser } from "@/modules/auth/session";
 import { db } from "@/lib/db";
@@ -10,10 +9,10 @@ import { siteUrl } from "@/lib/env";
 import { formatEuros } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
 import { getSetting } from "@/modules/settings/service";
-import { Badge } from "@/components/ui/misc";
 import { AVAILABILITY_LABELS, ProductGrid } from "@/components/shop/product-card";
-import { frenchOptionName, frenchOptionValue } from "@/modules/suppliers/variant-labels";
-import { ProductPurchase } from "@/components/shop/product-purchase";
+import { ProductDetail } from "@/components/shop/product-detail";
+import { buildProductOptions, simpleOffer, SINGLE_AXIS, variantImageFromRaw } from "@/modules/catalog/product-options";
+import { customerReference } from "@/modules/catalog/public-reference";
 import { Markdown } from "@/components/shop/markdown";
 import { TrackView } from "@/components/shop/recently-viewed";
 import { JsonLd, breadcrumbJsonLd } from "@/modules/seo/jsonld";
@@ -44,20 +43,37 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     getSetting("tax"),
     db.shippingRate.findFirst({ where: { isActive: true, countries: { has: "FR" } }, orderBy: [{ position: "asc" }, { priceCents: "asc" }], select: { priceCents: true, freeAboveCents: true } }),
   ]);
-  const inWishlist = user ? Boolean(await db.wishlistItem.findFirst({ where: { productId: p.id, wishlist: { userId: user.id } } })) : false;
+  const [inWishlist, supplierRows] = await Promise.all([
+    user ? db.wishlistItem.findFirst({ where: { productId: p.id, wishlist: { userId: user.id } }, select: { id: true } }).then(Boolean) : false,
+    // Données fournisseur (lecture seule) : photo propre à chaque variante et stock connu chez le fournisseur.
+    db.supplierProduct.findMany({ where: { productId: p.id }, select: { variantId: true, stockQuantity: true, rawData: true } }),
+  ]);
   const avail = AVAILABILITY_LABELS[p.availability];
   const purchasable = p.availability !== "OUT_OF_STOCK" && p.availability !== "DISCONTINUED";
-  // Options réellement proposées (variantes vendables) : « Couleur : Bleu, Rose ».
-  const optionValues = new Map<string, Set<string>>();
-  for (const v of p.variants) {
-    if (v.availability === "DISCONTINUED" || !v.options || typeof v.options !== "object" || Array.isArray(v.options)) continue;
-    for (const [k, val] of Object.entries(v.options as Record<string, unknown>)) {
-      if (typeof val !== "string" || !val.trim()) continue;
-      const name = frenchOptionName(k);
-      if (!optionValues.has(name)) optionValues.set(name, new Set());
-      optionValues.get(name)!.add(frenchOptionValue(val));
-    }
-  }
+  const supplierFor = (variantId: string | null) => supplierRows.find((r) => r.variantId === variantId);
+  const sellableQty = (inv: { quantity: number; reserved: number } | null | undefined, supplierStock: number | null | undefined) =>
+    p.trackInventory && inv ? Math.max(0, inv.quantity - inv.reserved) : (supplierStock ?? null);
+  const options = buildProductOptions({
+    name: p.name,
+    availability: p.availability,
+    price: p.price,
+    stock: sellableQty(p.inventory, supplierFor(null)?.stockQuantity),
+    images: p.images.map((i) => ({ url: i.url, alt: i.alt })),
+    variants: p.variants.map((v) => {
+      const sp = supplierFor(v.id);
+      return { id: v.id, name: v.name, options: v.options, priceCents: v.priceCents, availability: v.availability, stock: sellableQty(v.inventory, sp?.stockQuantity), imageUrl: variantImageFromRaw(sp?.rawData) };
+    }),
+  });
+  const reference = customerReference(p.sku);
+  const priceNote = [
+    tax.vatMode === "FRANCHISE" ? "TVA non applicable, art. 293 B du CGI" : tax.vatMode === "STANDARD" ? "Prix TTC" : "Prix",
+    frRate
+      ? frRate.freeAboveCents != null
+        ? `livraison en France ${formatEuros(frRate.priceCents)}, offerte dès ${formatEuros(frRate.freeAboveCents)} d'achat`
+        : `livraison en France ${formatEuros(frRate.priceCents)}`
+      : "frais de livraison calculés au panier",
+    ...(p.price.onSale && p.saleEndsAt ? [`offre valable jusqu'au ${formatDate(p.saleEndsAt)}`] : []),
+  ].join(" · ");
   const COUNTRY: Record<string, string> = { CN: "Chine", FR: "France", DE: "Allemagne", ES: "Espagne", IT: "Italie", PL: "Pologne", CZ: "Tchéquie", GB: "Royaume-Uni", US: "États-Unis" };
   const lead = p.leadTimeMinDays != null ? `${p.leadTimeMinDays}${p.leadTimeMaxDays && p.leadTimeMaxDays !== p.leadTimeMinDays ? `–${p.leadTimeMaxDays}` : ""} jours ouvrés` : null;
 
@@ -71,7 +87,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     "@context": "https://schema.org",
     "@type": "Product",
     name: p.name,
-    sku: p.sku,
+    ...(reference ? { sku: reference } : {}),
     description: p.shortDescription ?? undefined,
     image: p.images.map((i) => i.url),
     ...(p.brand ? { brand: { "@type": "Brand", name: p.brand } } : {}),
@@ -100,90 +116,59 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         ))}
       </nav>
 
-      <div className="container-page mt-6 grid grid-cols-1 gap-10 lg:grid-cols-2">
-        <section aria-label="Images du produit">
-          <div className="relative aspect-square overflow-hidden rounded-3xl border border-line bg-surface">
-            {p.images[0] ? <Image src={p.images[0].url} alt={p.images[0].alt} fill priority sizes="(min-width:1024px) 50vw, 100vw" className="object-cover" /> : <div className="grid size-full place-items-center text-muted"><ImageOff /></div>}
-          </div>
-          {p.images.length > 1 && (
-            <ul className="mt-3 grid grid-cols-5 gap-2">
-              {p.images.slice(1, 11).map((img) => (
-                <li key={img.id} className="relative aspect-square overflow-hidden rounded-xl border border-line"><Image src={img.url} alt={img.alt} fill sizes="120px" className="object-cover" loading="lazy" /></li>
-              ))}
+      <ProductDetail
+        productId={p.id}
+        productName={p.name}
+        images={options.images}
+        axes={options.axes}
+        variants={options.variants}
+        baseOffer={simpleOffer({ name: p.name, availability: p.availability, price: p.price, stock: sellableQty(p.inventory, supplierFor(null)?.stockQuantity), images: [], variants: [] })}
+        inWishlist={inWishlist}
+        priceNote={priceNote}
+        leadTime={lead}
+        header={
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              {p.primaryCategory && <Link href={`/categorie/${p.primaryCategory.slug}`} className="text-xs font-semibold uppercase tracking-wider text-electric-500 hover:text-electric-600">{p.primaryCategory.name}</Link>}
+              {reference && <span className="font-mono text-xs text-muted">Réf. {reference}</span>}
+            </div>
+            <h1 className="mt-2 text-2xl font-extrabold leading-tight sm:text-3xl lg:text-4xl">{p.name}</h1>
+            {p.ratingCount > 0 && p.ratingAverage != null && (
+              <a href="#avis" className="mt-2 inline-flex items-center gap-1.5 text-sm">
+                <Star className="size-4 fill-orange-500 text-orange-500" aria-hidden /> <strong>{p.ratingAverage.toFixed(1)}</strong> <span className="text-muted">· {p.ratingCount} avis vérifiés</span>
+              </a>
+            )}
+            {p.shortDescription && <p className="mt-4 leading-relaxed text-muted">{p.shortDescription}</p>}
+          </>
+        }
+        footer={
+          <>
+            <ul className="mt-5 grid gap-3 text-sm text-ink sm:grid-cols-3">
+              <li className="flex items-center gap-2 rounded-xl bg-surface/60 px-3 py-2.5"><ShieldCheck className="size-4 shrink-0 text-electric-500" aria-hidden /> Paiement sécurisé</li>
+              <li className="flex items-center gap-2 rounded-xl bg-surface/60 px-3 py-2.5"><Truck className="size-4 shrink-0 text-electric-500" aria-hidden /> Suivi de colis</li>
+              <li className="flex items-center gap-2 rounded-xl bg-surface/60 px-3 py-2.5"><RotateCcw className="size-4 shrink-0 text-electric-500" aria-hidden /> <Link href="/politique-de-retour" className="hover:text-electric-500">Rétractation 14 jours</Link></li>
             </ul>
-          )}
-          {p.videoUrls.length > 0 && (
-            <ul className="mt-3 space-y-1 text-sm">{p.videoUrls.map((v) => <li key={v}><a href={v} target="_blank" rel="noopener noreferrer nofollow" className="text-electric-500 underline">Voir la vidéo du produit</a></li>)}</ul>
-          )}
-        </section>
-
-        <section>
-          <div className="flex flex-wrap items-center gap-2">
-            {p.primaryCategory && <Link href={`/categorie/${p.primaryCategory.slug}`} className="text-xs font-semibold uppercase tracking-wider text-electric-500">{p.primaryCategory.name}</Link>}
-            <span className="font-mono text-xs text-muted">Réf. {p.sku}</span>
-          </div>
-          <h1 className="mt-2 text-3xl font-extrabold leading-tight sm:text-4xl">{p.name}</h1>
-          {p.ratingCount > 0 && p.ratingAverage != null && (
-            <a href="#avis" className="mt-2 inline-flex items-center gap-1.5 text-sm">
-              <Star className="size-4 fill-orange-500 text-orange-500" aria-hidden /> <strong>{p.ratingAverage.toFixed(1)}</strong> <span className="text-muted">· {p.ratingCount} avis vérifiés</span>
-            </a>
-          )}
-          {p.shortDescription && <p className="mt-4 text-muted">{p.shortDescription}</p>}
-
-          <div className="mt-6 rounded-2xl border border-line bg-surface/60 p-5">
-            <div className="flex flex-wrap items-end gap-3">
-              <p className="text-3xl font-extrabold text-night-900">{formatEuros(p.price.unitCents)}</p>
-              {p.price.compareAtCents && (
-                <>
-                  <p className="pb-1 text-muted line-through">{formatEuros(p.price.compareAtCents)}</p>
-                  <Badge tone="orange" className="mb-1.5 bg-orange-500 text-white ring-0">−{p.price.discountPercent} %</Badge>
-                </>
-              )}
-            </div>
-            <p className="mt-1 text-xs text-muted">
-              {tax.vatMode === "FRANCHISE" ? "TVA non applicable, art. 293 B du CGI" : tax.vatMode === "STANDARD" ? "Prix TTC" : "Prix"} ·{" "}
-              {frRate
-                ? frRate.freeAboveCents != null
-                  ? `livraison en France ${formatEuros(frRate.priceCents)}, offerte dès ${formatEuros(frRate.freeAboveCents)} d'achat`
-                  : `livraison en France ${formatEuros(frRate.priceCents)}`
-                : "frais de livraison calculés au panier"}
-              {p.price.onSale && p.saleEndsAt ? ` · offre valable jusqu'au ${formatDate(p.saleEndsAt)}` : ""}
-            </p>
-            <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-              <Badge tone={avail.tone}>{avail.label}</Badge>
-              {lead && <span className="flex items-center gap-1.5 text-muted"><Clock className="size-4" aria-hidden /> Livraison estimée : {lead}</span>}
-            </div>
-            <div className="mt-5">
-              <ProductPurchase
-                productId={p.id}
-                basePriceCents={p.price.unitCents}
-                available={purchasable}
-                inWishlist={inWishlist}
-                variants={p.variants.filter((v) => v.availability !== "DISCONTINUED").map((v) => ({ id: v.id, name: v.name, priceCents: v.priceCents, available: v.availability !== "OUT_OF_STOCK" && v.availability !== "DISCONTINUED" }))}
-              />
-            </div>
-          </div>
-          <ul className="mt-5 grid gap-2 text-sm text-muted sm:grid-cols-2">
-            <li className="flex items-center gap-2"><ShieldCheck className="size-4 text-electric-500" aria-hidden /> Paiement sécurisé Stripe</li>
-            <li className="flex items-center gap-2"><Truck className="size-4 text-electric-500" aria-hidden /> Numéro de suivi à l&apos;expédition</li>
-          </ul>
-        </section>
-      </div>
+            {p.videoUrls.length > 0 && (
+              <ul className="mt-4 space-y-1 text-sm">{p.videoUrls.map((v) => <li key={v}><a href={v} target="_blank" rel="noopener noreferrer nofollow" className="text-electric-500 underline">Voir la vidéo du produit</a></li>)}</ul>
+            )}
+          </>
+        }
+      />
 
       <div className="container-page mt-14 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_360px]">
         <section>
           <h2 className="text-2xl font-extrabold">Description</h2>
-          <div className="mt-4">{p.description ? <Markdown>{p.description}</Markdown> : <p className="text-muted">Description à venir.</p>}</div>
+          <div className="prose-qsd mt-4 max-w-none leading-relaxed">{p.description ? <Markdown>{p.description}</Markdown> : <p className="text-muted">Description à venir.</p>}</div>
         </section>
-        <aside className="h-fit rounded-2xl border border-line p-5">
+        <aside className="h-fit rounded-2xl border border-line bg-white p-5 lg:sticky lg:top-24">
           <h2 className="text-lg font-bold">Caractéristiques</h2>
           <dl className="mt-3 divide-y divide-line text-sm">
             {[
-              ["Référence", p.sku],
+              ["Référence", reference],
               ["Marque", p.brand],
               ["Poids", p.weightGrams ? `${(p.weightGrams / 1000).toLocaleString("fr-FR")} kg` : null],
               ["Dimensions", p.lengthMm && p.widthMm && p.heightMm ? `${p.lengthMm / 10} × ${p.widthMm / 10} × ${p.heightMm / 10} cm` : null],
-              ...[...optionValues].slice(0, 4).map(([k, vals]) => [k, [...vals].slice(0, 12).join(", ")] as [string, string]),
+              ...options.axes.slice(0, 4).map((a) => [a.key === SINGLE_AXIS ? "Options" : a.label, a.values.slice(0, 12).map((v) => v.label).join(", ") + (a.values.length > 12 ? "…" : "")] as [string, string]),
               ["Disponibilité", avail.label],
               ["Délai de livraison estimé", lead],
               ["Pays d'origine", p.originCountry ? (COUNTRY[p.originCountry] ?? p.originCountry) : null],
@@ -192,7 +177,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             ]
               .filter(([, v]) => v)
               .map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4 py-2"><dt className="text-muted">{k}</dt><dd className="text-right font-medium text-night-900">{v}</dd></div>
+                <div key={k} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 py-2.5"><dt className="text-muted">{k}</dt><dd className="break-words text-right font-medium text-night-900">{v}</dd></div>
               ))}
           </dl>
           {p.safetyInformation && (
@@ -229,3 +214,4 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     </>
   );
 }
+

@@ -23,7 +23,8 @@ export default async function Page() {
           Siège social (RCS) : {v(b.registeredAddress)}<br />
           {b.contactAddress && b.contactAddress !== b.registeredAddress ? <>Adresse de contact : {b.contactAddress}<br /></> : null}
           E-mail : {b.email ? <a href={`mailto:${b.email}`}>{b.email}</a> : v("")} — Téléphone : {v(b.phone)}<br />
-          TVA : {t.vatMode === "FRANCHISE" ? "TVA non applicable, art. 293 B du CGI" : t.vatMode === "STANDARD" ? v(b.vatNumber) : v("")}<br />
+          N° de TVA intracommunautaire : {v(b.vatNumber)}<br />
+          {t.vatMode === "FRANCHISE" ? <>TVA non applicable, art. 293 B du CGI<br /></> : null}
           Directeur de la publication : {v(b.publicationDirector)}
         </p>
         <h2>Hébergement</h2>

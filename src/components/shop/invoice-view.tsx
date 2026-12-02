@@ -1,3 +1,4 @@
+import { customerReference } from "@/modules/catalog/public-reference";
 import type { Invoice } from "@prisma/client";
 import { formatEuros } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
@@ -7,7 +8,8 @@ type Seller = Record<string, string>;
 type Lines = { items: { name: string; variant?: string | null; sku: string; quantity: number; unitPriceCents: number; vatRateBps: number; lineTotalCents: number }[]; subtotalCents: number; discountCents: number; shippingCents: number; orderNumber: string };
 
 /** Facture imprimable (Imprimer → Enregistrer en PDF). Données figées à l'émission. */
-export function InvoiceView({ invoice }: { invoice: Invoice }) {
+/** Les références fournisseur (CJ-…) ne sont montrées que dans l'administration (showSupplierRefs). */
+export function InvoiceView({ invoice, showSupplierRefs = false }: { invoice: Invoice; showSupplierRefs?: boolean }) {
   const s = invoice.sellerSnapshot as Seller;
   const b = invoice.buyerSnapshot as { email: string; billingAddress: Record<string, string> };
   const l = invoice.linesSnapshot as Lines;
@@ -32,7 +34,7 @@ export function InvoiceView({ invoice }: { invoice: Invoice }) {
           <thead><tr className="border-b-2 border-night-900 text-left"><th className="py-2">Désignation</th><th>Qté</th><th>P.U.</th><th>TVA</th><th className="text-right">Total</th></tr></thead>
           <tbody>
             {l.items.map((i, idx) => (
-              <tr key={idx} className="border-b border-line"><td className="py-2">{i.name}{i.variant ? ` (${i.variant})` : ""}<br /><span className="text-xs text-muted">{i.sku}</span></td><td>{i.quantity}</td><td>{formatEuros(i.unitPriceCents)}</td><td>{(i.vatRateBps / 100).toFixed(1)} %</td><td className="text-right">{formatEuros(i.lineTotalCents)}</td></tr>
+              <tr key={idx} className="border-b border-line"><td className="py-2">{i.name}{i.variant ? ` (${i.variant})` : ""}{(showSupplierRefs ? i.sku : customerReference(i.sku)) && <><br /><span className="text-xs text-muted">{showSupplierRefs ? i.sku : customerReference(i.sku)}</span></>}</td><td>{i.quantity}</td><td>{formatEuros(i.unitPriceCents)}</td><td>{(i.vatRateBps / 100).toFixed(1)} %</td><td className="text-right">{formatEuros(i.lineTotalCents)}</td></tr>
             ))}
           </tbody>
         </table>
