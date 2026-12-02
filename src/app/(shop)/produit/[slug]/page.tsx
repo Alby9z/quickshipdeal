@@ -61,7 +61,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     images: p.images.map((i) => ({ url: i.url, alt: i.alt })),
     variants: p.variants.map((v) => {
       const sp = supplierFor(v.id);
-      return { id: v.id, name: v.name, options: v.options, priceCents: v.priceCents, availability: v.availability, stock: sellableQty(v.inventory, sp?.stockQuantity), imageUrl: variantImageFromRaw(sp?.rawData) };
+      return { id: v.id, name: v.name, options: v.options, priceCents: v.priceCents, availability: v.availability, stock: sellableQty(v.inventory, sp?.stockQuantity), imageUrl: variantImageFromRaw(sp?.rawData), price: p.priceFor(v) };
     }),
   });
   const reference = customerReference(p.sku);

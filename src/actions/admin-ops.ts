@@ -190,23 +190,25 @@ export const saveCouponAction = adminAction("promotion:write", async (user, f) =
 });
 
 export const savePromotionAction = adminAction("promotion:write", async (user, f) => {
-  const id = str(f, "id") || null;
-  const name = str(f, "name");
-  const startsAt = date(f, "startsAt");
-  if (!name || !startsAt) throw new AppError("Nom et date de début requis");
+  const { savePromotion } = await import("@/modules/promotions/service");
+  const { parseParisLocal } = await import("@/lib/paris-time");
+  const startsAt = parseParisLocal(str(f, "startsAt"));
+  if (!str(f, "name") || !startsAt) throw new AppError("Nom et date de début requis");
   const d = discount(f);
-  if (d.type === "FREE_SHIPPING") throw new AppError("Une promotion produit doit être en % ou en montant fixe.");
-  const productIds = f.getAll("productIds").map(String);
-  const data = { name, description: optStr(f, "description"), ...d, startsAt, endsAt: date(f, "endsAt"), isActive: bool(f, "isActive") };
-  const p = await db.$transaction(async (tx) => {
-    const p = id ? await tx.promotion.update({ where: { id }, data }) : await tx.promotion.create({ data });
-    await tx.promotionProduct.deleteMany({ where: { promotionId: p.id } });
-    if (productIds.length) await tx.promotionProduct.createMany({ data: productIds.map((productId) => ({ promotionId: p.id, productId })), skipDuplicates: true });
-    await tx.promotionHistory.create({ data: { promotionId: p.id, action: id ? "updated" : "created", snapshot: { ...data, startsAt: data.startsAt.toISOString(), endsAt: data.endsAt?.toISOString() ?? null, productIds }, actorId: user.id } });
-    return p;
-  });
-  await audit({ actorId: user.id, action: "promotion.save", entityType: "Promotion", entityId: p.id, changes: { name, productIds } });
-  return { message: "Promotion enregistrée. Le prix promo de chaque produit reste défini sur sa fiche (prix réel).", revalidate: ["/admin/promotions"] };
+  const productIds = [...new Set(f.getAll("productIds").map(String))];
+  const items = productIds.map((productId) => ({ productId, variantIds: f.getAll(`variants:${productId}`).map(String) }));
+  const r = await savePromotion({
+    id: str(f, "id") || null, name: str(f, "name"), description: optStr(f, "description"), ...d, startsAt, endsAt: parseParisLocal(str(f, "endsAt")),
+    isActive: bool(f, "isActive"), isFeatured: bool(f, "isFeatured"), badgeLabel: optStr(f, "badgeLabel"), items,
+  }, user.id);
+  return { message: `Promotion enregistrée.${r.warnings.length ? ` Attention : ${r.warnings.slice(0, 3).join(" ")}` : ""}`, revalidate: ["/admin/promotions", "/promotions", "/"] };
+});
+
+export const togglePromotionAction = adminAction("promotion:write", async (user, f) => {
+  const { setPromotionActive } = await import("@/modules/promotions/service");
+  const isActive = str(f, "isActive") === "1";
+  await setPromotionActive(str(f, "id"), isActive, user.id);
+  return { message: isActive ? "Promotion activée" : "Promotion désactivée", revalidate: ["/admin/promotions", "/promotions", "/"] };
 });
 
 /** Marque une commande comme test : elle sort du classement des meilleures ventes. */

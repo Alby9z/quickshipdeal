@@ -252,6 +252,7 @@ model Product {
   salePriceCents      Int? // prix promotionnel TTC
   saleStartsAt        DateTime?
   saleEndsAt          DateTime?
+  saleReferenceCents  Int? // prix le plus bas des 30 jours précédant le prix promo (prix barré légal)
   vatRateBps          Int                @default(2000)
   currency            String             @default("EUR")
   availability        AvailabilityStatus @default(IN_STOCK)
@@ -919,6 +920,8 @@ model Promotion {
   startsAt    DateTime
   endsAt      DateTime?
   isActive    Boolean            @default(true)
+  isFeatured  Boolean            @default(false) // mise en avant sur la page d'accueil
+  badgeLabel  String? // libellé du badge (ex. « Offre de saison »), sinon « Promo »
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
   products    PromotionProduct[]
@@ -926,10 +929,13 @@ model Promotion {
 }
 
 model PromotionProduct {
-  promotionId String
-  productId   String
-  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
-  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  promotionId         String
+  productId           String
+  variantIds          String[]  @default([]) // vide = toutes les variantes
+  referencePriceCents Int? // prix le plus bas des 30 jours précédant le début (prix barré)
+  variantReferences   Json? // { variantId: prix de référence } pour les variantes à prix propre
+  promotion           Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  product             Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@id([promotionId, productId])
 }
@@ -1113,16 +1119,50 @@ model EmailTemplate {
 }
 
 model NewsletterSubscriber {
-  id             String    @id @default(cuid())
-  email          String    @unique
-  status         String    @default("pending") // pending | confirmed | unsubscribed
-  confirmToken   String?   @unique
-  consentAt      DateTime?
-  consentSource  String?
-  consentIp      String?
-  unsubscribedAt DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id                    String    @id @default(cuid())
+  email                 String    @unique
+  status                String    @default("pending") // pending | confirmed | unsubscribed
+  confirmToken          String?   @unique
+  confirmTokenExpiresAt DateTime? // lien de confirmation valable 48 h
+  unsubscribeToken      String?   @unique // lien de désinscription et de préférences (présent dans chaque e-mail)
+  consentAt             DateTime? // date de la confirmation (double opt-in)
+  consentSource         String? // footer | accueil | boutique | page
+  consentIp             String?
+  consentText           String? // libellé exact accepté (preuve du consentement)
+  preferences           Json? // { topics: [...], categories: [...], frequency }
+  unsubscribedAt        DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([status])
+}
+
+/// Campagne newsletter préparée depuis le catalogue. Aucun envoi sans validation explicite ET envoi activé.
+model NewsletterCampaign {
+  id            String    @id @default(cuid())
+  title         String // nom interne
+  subject       String
+  preheader     String?
+  intro         String?
+  kind          String // new_published | new_imported | promotions | category | trending | custom
+  categorySlugs String[]  @default([])
+  sinceDays     Int       @default(14)
+  productIds    String[]  @default([]) // sélection figée, revérifiée à l'envoi (dépubliés / épuisés retirés)
+  status        String    @default("draft") // draft | scheduled | approved | sending | sent | cancelled
+  scheduledAt   DateTime?
+  approvedAt    DateTime?
+  approvedById  String?
+  sentAt        DateTime?
+  recipients    Int? // statistiques : renseignées par l'envoi et le fournisseur d'e-mails
+  delivered     Int?
+  opens         Int?
+  clicks        Int?
+  unsubscribes  Int?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, scheduledAt])
 }
 
 // ─────────────────────────── Contenu ───────────────────────────
@@ -1301,4 +1341,24 @@ model PriceRevisionLine {
 
   @@index([revisionId])
   @@index([productId])
+}
+
+// ─────────────────────────── Bandeaux défilants ───────────────────────────
+
+/// Message du bandeau défilant en haut de la boutique, administrable et daté.
+model AnnouncementBanner {
+  id         String    @id @default(cuid())
+  message    String // « {seuil} » est remplacé par le seuil de livraison gratuite
+  linkUrl    String? // lien interne (/promotions) ou externe https
+  linkLabel  String?
+  productId  String? // produit concerné (lien vers sa fiche si aucun lien)
+  categoryId String? // catégorie concernée (lien vers la catégorie si aucun lien)
+  startsAt   DateTime?
+  endsAt     DateTime?
+  isActive   Boolean   @default(true)
+  position   Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([isActive, position])
 }
