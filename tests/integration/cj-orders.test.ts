@@ -88,6 +88,17 @@ describe("transmission des commandes à CJ", () => {
     expect(calls.filter((c) => c.path === "/shopping/order/createOrderV2")).toHaveLength(0);
   });
 
+  it("commande de test : jamais de vraie commande CJ, même en mode réel", async () => {
+    await setMode("live_unpaid");
+    const order = await paidCjOrder();
+    await db.order.update({ where: { id: order.id }, data: { isTest: true } });
+    mockCj();
+    await placeSupplierOrders(order.id);
+    expect(calls.filter((c) => c.path === "/shopping/order/createOrderV2")).toHaveLength(0);
+    const item = await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
+    expect(item).toMatchObject({ supplierOrderRef: null, supplierStatus: "A_TRANSMETTRE_MANUELLEMENT" });
+  });
+
   it("si CJ refuse, rien n'est inventé : ligne manuelle et alerte d'erreur", async () => {
     await setMode("live_unpaid");
     const order = await paidCjOrder();

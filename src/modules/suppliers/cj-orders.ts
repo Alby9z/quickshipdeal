@@ -86,6 +86,8 @@ export function buildCjOrderBody(order: Pick<Order, "number" | "email" | "shippi
 export async function submitCjOrder(supplier: Supplier, order: Order, items: OrderItem[]) {
   const { orderMode, fromCountryCode } = await getSetting("cj");
   if (orderMode === "off") return null;
+  // Une commande de test ne crée jamais de vraie commande CJ (seul le bac à sable reste possible).
+  if (order.isTest && orderMode !== "sandbox") throw new CjApiError("Commande de test : transmission réelle à CJ refusée.", -1); // code = refus avant tout appel CJ
   const { lines, unresolved } = await resolveCjLines(supplier, items);
   if (unresolved.length) throw new CjApiError(`Variante CJ introuvable pour : ${unresolved.map((i) => i.sku).join(", ")}`);
   const country = ((order.shippingAddress ?? {}) as Address).country ?? "";
