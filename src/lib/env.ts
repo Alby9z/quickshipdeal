@@ -13,7 +13,7 @@ const optional = z
 
 // Base Europe (intégration Neon, préfixe DATABASE_EU) : prioritaire, et suffit
 // même si DATABASE_URL a disparu après suppression de l'ancienne base.
-// Preview isolée (PREVIEW_DB_ISOLATED=1) : sa propre base, jamais celle de production (voir lib/db-url.ts).
+// Preview : branche Neon dédiée (PREVIEW_DATABASE_URL), jamais la base de production (voir lib/db-url.ts).
 const resolvedDb = resolveDatabaseUrls();
 if (resolvedDb.owner) process.env.DATABASE_URL = resolvedDb.owner;
 

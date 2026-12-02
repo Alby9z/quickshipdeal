@@ -1,12 +1,14 @@
 /**
  * Choix des connexions à la base, selon l'environnement (aucune URL n'est journalisée).
  *
- * - Preview isolée (PREVIEW_DB_ISOLATED=1, rôles gérés) : base neondb_preview avec le rôle qsd_preview,
- *   pour l'exécution comme pour les migrations ; la base de production n'est jamais utilisée.
+ * - Preview (VERCEL_ENV=preview) : branche Neon `preview` dédiée, via PREVIEW_DATABASE_URL (exécution,
+ *   rôle limité) et PREVIEW_DATABASE_URL_UNPOOLED (migrations et seed). Ces rôles n'existent que sur la
+ *   branche preview : ils ne peuvent pas se connecter à la production. Si ces variables manquent, la preview
+ *   REFUSE de démarrer plutôt que de retomber sur la base de production.
  * - Sinon : base de l'intégration Neon (DATABASE_EU_*), migrations avec le rôle propriétaire ; à l'exécution,
  *   rôle limité : DATABASE_APP_URL, ou qsd_app si DATABASE_APP_ROLE=qsd_app (rôles gérés).
  */
-import { PREVIEW_DATABASE_NAME, rolesManaged, urlForRole } from "./db-roles";
+import { rolesManaged, urlForRole } from "./db-roles";
 
 type Env = Record<string, string | undefined>;
 
@@ -28,24 +30,44 @@ export function ownerUrls(env: Env = process.env) {
   return { pooled, direct };
 }
 
-export function isIsolatedPreview(env: Env = process.env) {
-  return env.VERCEL_ENV === "preview" && env.PREVIEW_DB_ISOLATED === "1";
+/** Identifiant d'endpoint Neon (ep-xxx) d'une URL, sans le suffixe « -pooler ». */
+export function neonEndpoint(url: string | undefined) {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname.split(".")[0]?.replace(/-pooler$/, "") || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Connexions de la branche Neon preview, ou null hors preview. Lève une erreur si la config est absente ou vise la production. */
+export function previewBranchUrls(env: Env = process.env) {
+  if (env.VERCEL_ENV !== "preview") return null;
+  const runtime = env.PREVIEW_DATABASE_URL?.trim();
+  const direct = env.PREVIEW_DATABASE_URL_UNPOOLED?.trim();
+  if (!runtime || !direct) throw new Error("Preview : PREVIEW_DATABASE_URL et PREVIEW_DATABASE_URL_UNPOOLED (branche Neon preview) sont obligatoires ; la base de production n'est jamais utilisée.");
+  const prod = ownerUrls(env);
+  const prodEndpoints = new Set([neonEndpoint(prod.pooled), neonEndpoint(prod.direct)].filter(Boolean));
+  for (const url of [runtime, direct]) {
+    const ep = neonEndpoint(url);
+    if (!ep || prodEndpoints.has(ep)) throw new Error("Preview : l'URL de base pointe vers l'endpoint de production : refusé.");
+    if (databaseName(url) === PRODUCTION_DATABASE_NAME) throw new Error("Preview : la base « neondb » est réservée à la production : refusé.");
+  }
+  return { runtime, direct };
 }
 
 export function resolveDatabaseUrls(env: Env = process.env): { runtime?: string; owner?: string; direct?: string; isolatedPreview: boolean } {
+  const branch = previewBranchUrls(env);
+  if (branch) return { runtime: branch.runtime, owner: branch.direct, direct: branch.direct, isolatedPreview: true };
   const { pooled, direct } = ownerUrls(env);
-  if (isIsolatedPreview(env)) {
-    if (!rolesManaged(env) || !direct) throw new Error("PREVIEW_DB_ISOLATED=1 exige DB_ROLES_MANAGED=1 et la base Neon configurée.");
-    const url = urlForRole(direct, "qsd_preview", env, PREVIEW_DATABASE_NAME);
-    if (databaseName(url) === PRODUCTION_DATABASE_NAME) throw new Error("La preview viserait la base de production : refusé.");
-    return { runtime: url, owner: url, direct: url, isolatedPreview: true };
-  }
   const app = env.DATABASE_APP_URL?.trim() || (env.DATABASE_APP_ROLE === "qsd_app" && rolesManaged(env) && pooled ? urlForRole(pooled, "qsd_app", env) : undefined);
   return { runtime: app || pooled, owner: pooled, direct, isolatedPreview: false };
 }
 
 /** Lecture seule de la PRODUCTION pour le diagnostic : qsd_audit_ro si les rôles sont gérés. */
 export function auditDatabaseUrl(env: Env = process.env) {
+  // En preview, aucune connexion vers la production : le diagnostic lit la base de la preview.
+  if (env.VERCEL_ENV === "preview") return undefined;
   if (env.AUDIT_DATABASE_URL?.trim()) return env.AUDIT_DATABASE_URL.trim();
   const { pooled } = ownerUrls(env);
   return rolesManaged(env) && pooled ? urlForRole(pooled, "qsd_audit_ro", env) : undefined;
