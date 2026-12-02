@@ -6,7 +6,7 @@ import { AppError } from "@/lib/errors";
 import { randomToken } from "@/lib/utils";
 import { getCurrentUser } from "@/modules/auth/session";
 import { publicProductWhere } from "@/modules/catalog/repository";
-import { applicableVatBps, effectivePrice } from "@/modules/pricing/pricing";
+import { applicableVatBps, effectivePrice, promoInputs } from "@/modules/pricing/pricing";
 import { getSetting } from "@/modules/settings/service";
 import { computeTotals, type CouponInput } from "./totals";
 import { variantImageFromRaw } from "@/modules/catalog/product-options";
@@ -156,8 +156,9 @@ export async function getCartView(opts: { shippingRateId?: string | null; countr
   const lines = (cart?.items ?? []).map((item) => {
     const p = item.product;
     const visible = p.status === "PUBLISHED" && !p.deletedAt;
-    const base = effectivePrice({ ...p, promotions: p.promotions.map((x) => x.promotion) });
-    const unitCents = item.variant?.priceCents != null ? item.variant.priceCents : base.unitCents;
+    // Prix de la variante choisie, promotions la concernant comprises (prix barré = référence des 30 derniers jours).
+    const base = effectivePrice({ ...p, promotions: promoInputs(p.promotions) }, new Date(), item.variant ? { id: item.variant.id, priceCents: item.variant.priceCents } : null);
+    const unitCents = base.unitCents;
     const max = visible ? availableQuantity(p, item.variant) : 0;
     if (!visible || max === 0) warnings.push(`« ${p.name} » n'est plus disponible et sera retiré de la commande.`);
     else if (item.quantity > max) warnings.push(`Quantité de « ${p.name} » limitée à ${max}.`);

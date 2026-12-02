@@ -1,7 +1,8 @@
 import type { Prisma, AvailabilityStatus } from "@prisma/client";
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { effectivePrice, type EffectivePrice } from "@/modules/pricing/pricing";
+import { featuredPromotionIds } from "@/modules/promotions/service";
+import { effectivePrice, isPromotionLive, promoInputs, type EffectivePrice } from "@/modules/pricing/pricing";
 import { bestsellerRanking } from "./bestsellers";
 
 const now = () => new Date();
@@ -42,6 +43,8 @@ export type ProductCardData = {
   isNew: boolean;
   /** Le produit a des variantes : le choix se fait sur la fiche produit. */
   hasVariants: boolean;
+  /** Offre en cours : libellé du badge et date de fin (si connue). */
+  offer: { label: string; endsAt: Date | null } | null;
 };
 
 export function toCard(p: CardRow): ProductCardData {
@@ -53,13 +56,25 @@ export function toCard(p: CardRow): ProductCardData {
     sku: p.sku,
     category: p.primaryCategory,
     image: img ? { url: img.url, alt: img.alt } : null,
-    price: effectivePrice({ ...p, promotions: p.promotions.map((x) => x.promotion) }),
+    price: effectivePrice({ ...p, promotions: promoInputs(p.promotions) }),
     availability: p.availability,
     ratingAverage: p.ratingCount > 0 ? p.ratingAverage : null,
     ratingCount: p.ratingCount,
     isNew: p.publishedAt ? Date.now() - p.publishedAt.getTime() < 30 * 24 * 3600 * 1000 : false,
     hasVariants: p._count.variants > 0,
+    offer: offerOf(p),
   };
+}
+
+function offerOf(p: CardRow): ProductCardData["offer"] {
+  const now = new Date();
+  const live = p.promotions.filter((x) => isPromotionLive(x.promotion, now) && x.variantIds.length === 0).map((x) => x.promotion);
+  if (live.length) {
+    const first = [...live].sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured) || (a.endsAt?.getTime() ?? Infinity) - (b.endsAt?.getTime() ?? Infinity))[0]!;
+    return { label: first.badgeLabel ?? "Promo", endsAt: first.endsAt };
+  }
+  const saleLive = p.salePriceCents != null && (!p.saleStartsAt || p.saleStartsAt <= now) && (!p.saleEndsAt || p.saleEndsAt > now);
+  return saleLive ? { label: "Promo", endsAt: p.saleEndsAt } : null;
 }
 
 export type CatalogQuery = {
@@ -176,7 +191,7 @@ export const getProductBySlug = cache(async (slug: string) => {
     },
   });
   if (!p) return null;
-  return { ...p, price: effectivePrice({ ...p, promotions: p.promotions.map((x) => x.promotion) }) };
+  return { ...p, price: effectivePrice({ ...p, promotions: promoInputs(p.promotions) }), priceFor: (v: { id: string; priceCents: number | null }) => effectivePrice({ ...p, promotions: promoInputs(p.promotions) }, new Date(), v) };
 });
 
 export async function getApprovedReviews(productId: string, take = 20) {
@@ -219,7 +234,7 @@ export async function homeSections() {
     db.product.findMany({ ...base, orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }] }),
     // Meilleures ventes : uniquement des ventes payées réelles, et seulement s'il y en a assez.
     bestsellerRanking().then((r) => (r.enough ? listProducts({ ids: r.entries.map((e) => e.productId), sort: "ranking", perPage: 8 }).then((x) => x.items) : [])),
-    listProducts({ onSale: true, perPage: 8 }),
+    homePromotions(),
     db.category.findMany({
       where: { isVisible: true, parentId: null },
       orderBy: { position: "asc" },
@@ -232,7 +247,7 @@ export async function homeSections() {
     .map(({ children, ...c }) => ({ ...c, _count: { primaryProducts: c._count.primaryProducts + children.reduce((n, x) => n + x._count.primaryProducts, 0) } }))
     .filter((c) => c._count.primaryProducts > 0)
     .slice(0, 8);
-  return { latest: latest.map(toCard), popular, onSale: onSale.items, categories: universes, count };
+  return { latest: latest.map(toCard), popular, onSale, categories: universes, count };
 }
 
 /**
@@ -260,3 +275,14 @@ export const getNavCategories = cache(async () => {
     .map((c) => ({ id: c.id, name: c.name, slug: c.slug, imageUrl: c.imageUrl, children: c.children, count: c.children.reduce((a, x) => a + x.count, 0) }));
 });
 export type NavCategory = Awaited<ReturnType<typeof getNavCategories>>[number];
+
+/** Offres de l'accueil : produits des promotions mises en avant d'abord, puis les autres réductions réelles en cours. */
+export async function homePromotions(take = 8) {
+  const featured = await featuredPromotionIds();
+  const [first, rest] = await Promise.all([
+    featured.length ? listProducts({ ids: featured, onSale: true, perPage: take }) : Promise.resolve({ items: [] as ProductCardData[] }),
+    listProducts({ onSale: true, perPage: take * 2 }),
+  ]);
+  const seen = new Set<string>();
+  return [...first.items, ...rest.items].filter((p) => p.price.onSale && !seen.has(p.id) && seen.add(p.id)).slice(0, take);
+}

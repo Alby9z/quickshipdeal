@@ -86,7 +86,9 @@ export const quickPriceAction = adminAction("price:write", async (user, f) => {
   const v = validatePricing({ priceCents, costPriceCents, salePriceCents, compareAtCents: p.compareAtCents, vatRateBps: p.vatRateBps, saleStartsAt: p.saleStartsAt, saleEndsAt: p.saleEndsAt });
   if (v.errors.length) throw new AppError(v.errors.join(" "));
   await db.$transaction(async (tx) => {
-    await tx.product.update({ where: { id }, data: { priceCents, costPriceCents, salePriceCents } });
+    const { checkProductSalePrice } = await import("@/modules/promotions/service");
+    const { saleReferenceCents } = await checkProductSalePrice(tx, id, priceCents, salePriceCents, p.saleStartsAt);
+    await tx.product.update({ where: { id }, data: { priceCents, costPriceCents, salePriceCents, saleReferenceCents } });
     for (const [field, oldV, newV] of [["priceCents", p.priceCents, priceCents], ["costPriceCents", p.costPriceCents, costPriceCents], ["salePriceCents", p.salePriceCents, salePriceCents]] as const) {
       if (oldV !== newV) await tx.priceHistory.create({ data: { productId: id, field, oldValueCents: oldV, newValueCents: newV, source: "admin", changedById: user.id, reason: "Modification rapide" } });
     }
