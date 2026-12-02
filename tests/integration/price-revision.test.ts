@@ -88,3 +88,16 @@ describe("révision des prix", () => {
     expect((await db.priceRevision.findUniqueOrThrow({ where: { id: revision.id } })).status).toBe("rolled_back");
   });
 });
+
+describe("seuil de livraison gratuite", () => {
+  it("signale les prix proposés au-dessus du seuil, même si un autre tarif moins cher existe", async () => {
+    const a = await makeProduct({ priceCents: 6990, costPriceCents: 3000 });
+    await freight(a.id, 600);
+    await db.shippingRate.create({ data: { name: "Point relais", priceCents: 390, countries: ["FR"], minDays: 6, maxDays: 12 } });
+    await db.shippingRate.create({ data: { name: "Colissimo", priceCents: 490, freeAboveCents: 4900, countries: ["FR"], minDays: 5, maxDays: 10 } });
+    const row = (await computeRevisionRows({ markupBps: 1500, vatBps: 2000 })).find((r) => r.productId === a.id)!;
+    expect(row.proposedPriceCents!).toBeGreaterThanOrEqual(4900);
+    expect(row.freeShippingAtProposed).toBe(true);
+    expect(row.proposed!.netMarginCents).toBeGreaterThan(0); // livraison offerte : l'article couvre seul son transport CJ
+  });
+});

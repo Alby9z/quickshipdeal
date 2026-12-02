@@ -77,7 +77,8 @@ export async function computeRevisionRows(params: RevisionParams, opts: { includ
       },
     }),
     freightByProduct(),
-    db.shippingRate.findMany({ where: { isActive: true, countries: { has: "FR" } }, orderBy: { priceCents: "asc" }, take: 1, select: { priceCents: true, freeAboveCents: true } }),
+    // Tarif France offrant la livraison gratuite (seuil le plus bas) : c'est lui qui décide du port payé par le client.
+    db.shippingRate.findMany({ where: { isActive: true, countries: { has: "FR" }, freeAboveCents: { not: null } }, orderBy: { freeAboveCents: "asc" }, take: 1, select: { priceCents: true, freeAboveCents: true } }),
   ]);
   const rate = rates[0] ?? null;
 
