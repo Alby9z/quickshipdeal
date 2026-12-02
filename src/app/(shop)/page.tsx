@@ -147,7 +147,7 @@ export default async function HomePage() {
               <h2 className="text-2xl font-extrabold text-white sm:text-3xl">Ne manquez aucune offre</h2>
               <p className="mt-2 text-white/70">Nouveautés et promotions, uniquement si vous le souhaitez. Double confirmation, désinscription en un clic.</p>
             </div>
-            <NewsletterForm dark />
+            <NewsletterForm dark source="accueil" />
           </div>
         </div>
       </section>

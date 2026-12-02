@@ -91,7 +91,18 @@ export const securitySchema = z.object({
 });
 export type SecuritySettings = z.infer<typeof securitySchema>;
 
-const schemas = { security: securitySchema, business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
+/**
+ * Newsletter commerciale. L'envoi reste coupé tant que l'exploitant ne l'a pas activé
+ * (après validation de la connexion Resend) : aucune campagne ne part, même approuvée ou programmée.
+ */
+export const newsletterSchema = z.object({
+  sendingEnabled: z.boolean().default(false),
+  /** Nombre maximum de produits par campagne. */
+  maxProducts: z.number().int().min(1).max(24).default(8),
+});
+export type NewsletterSettings = z.infer<typeof newsletterSchema>;
+
+const schemas = { newsletter: newsletterSchema, security: securitySchema, business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
 type Key = keyof typeof schemas;
 type Value<K extends Key> = z.infer<(typeof schemas)[K]>;
 
