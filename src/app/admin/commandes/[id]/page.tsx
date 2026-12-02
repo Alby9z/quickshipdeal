@@ -12,7 +12,7 @@ import { ORDER_STATUS_LABELS, ORDER_TRANSITIONS } from "@/modules/orders/status"
 import { WEBHOOK_ONLY_STATUSES } from "@/modules/orders/service";
 import { SHIPMENT_STATUS_LABELS } from "@/modules/shipping/service";
 import { ORDER_TONE, PAYMENT_LABELS, REFUND_LABELS } from "@/components/admin/status";
-import { orderStatusAction, orderNoteAction, supplierRefAction, retrySupplierOrderAction, shipmentAction, trackingEventAction, refundAction } from "@/actions/admin-ops";
+import { orderStatusAction, orderNoteAction, supplierRefAction, retrySupplierOrderAction, shipmentAction, trackingEventAction, refundAction, orderTestFlagAction } from "@/actions/admin-ops";
 import { integrationStatus } from "@/lib/env";
 import { activeTrackingAdapter } from "@/integrations/tracking";
 
@@ -140,6 +140,13 @@ export default async function OrderAdmin({ params }: { params: Promise<{ id: str
             <p className="text-sm">{o.email}</p>
             {o.user ? <Link href={`/admin/clients/${o.user.id}`} className="text-sm text-electric-600">Fiche client : {o.user.name}</Link> : <p className="text-xs text-muted">Commande invité</p>}
             {o.customerNote && <p className="mt-2 rounded-lg bg-surface p-2 text-sm">« {o.customerNote} »</p>}
+          </Panel>
+          <Panel title="Commande de test">
+            <p className="mb-2 text-xs text-muted">Une commande de test est exclue du classement des meilleures ventes.{o.stripeCheckoutSessionId?.startsWith("cs_test_") ? " Paiement Stripe en mode test : déjà exclue automatiquement." : ""}</p>
+            <AdminForm action={orderTestFlagAction} submit={o.isTest ? "Ce n'est pas un test" : "Marquer comme test"} variant="outline">
+              <input type="hidden" name="orderId" value={o.id} />
+              <input type="hidden" name="isTest" value={o.isTest ? "0" : "1"} />
+            </AdminForm>
           </Panel>
           <Panel title="Livraison"><AddressBlock a={o.shippingAddress as Addr} /></Panel>
           <Panel title="Facturation"><AddressBlock a={o.billingAddress as Addr} /></Panel>

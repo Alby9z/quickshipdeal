@@ -48,7 +48,7 @@ export async function catalogAudit(now = new Date()): Promise<CatalogAudit> {
         id: true, slug: true, name: true, shortDescription: true, description: true, priceCents: true, compareAtCents: true,
         salePriceCents: true, saleStartsAt: true, saleEndsAt: true, costPriceCents: true, vatRateBps: true, availability: true,
         primaryCategoryId: true, leadTimeMinDays: true, leadTimeMaxDays: true, weightGrams: true, euResponsiblePerson: true,
-        primaryCategory: { select: { isVisible: true } },
+        primaryCategory: { select: { isVisible: true, parentId: true, _count: { select: { children: true } } } },
         images: { select: { alt: true, url: true } },
         variants: { where: { isActive: true }, select: { name: true, priceCents: true, costPriceCents: true } },
       },
@@ -75,6 +75,7 @@ export async function catalogAudit(now = new Date()): Promise<CatalogAudit> {
 
   add("no_image", "Produit publié sans image", "bloquant", by((p) => p.images.length === 0));
   add("no_category", "Produit sans catégorie visible", "bloquant", by((p) => !p.primaryCategoryId || p.primaryCategory?.isVisible === false));
+  add("in_universe_root", "Rangé directement dans un univers qui a des sous-catégories (à classer dans une sous-catégorie)", "important", by((p) => !!p.primaryCategory && p.primaryCategory.parentId == null && p.primaryCategory._count.children > 0));
   add("bad_price", "Prix nul ou négatif", "bloquant", by((p) => p.priceCents <= 0));
   add("variant_below_cost", "Variante vendue sous son coût d'achat", "bloquant", by((p) => p.variants.some((v) => v.priceCents != null && v.costPriceCents != null && v.priceCents * 10_000 / (10_000 + vat(p.vatRateBps)) <= v.costPriceCents)));
   const margin = (p: (typeof products)[number], vatBps: number) => {

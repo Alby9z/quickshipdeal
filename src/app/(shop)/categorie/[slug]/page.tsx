@@ -11,7 +11,8 @@ import { filledCategoryWhere } from "@/modules/catalog/repository";
 
 async function load(slug: string) {
   return db.category.findFirst({
-    where: { slug, isVisible: true },
+    // Un rayon sans produit publié (ni dans ses sous-catégories) n'est pas affiché : 404 plutôt qu'une page vide.
+    where: { slug, OR: [filledCategoryWhere(), { isVisible: true, children: { some: filledCategoryWhere() } }] },
     include: {
       seo: true,
       parent: { include: { children: { where: filledCategoryWhere(), orderBy: { position: "asc" }, select: { id: true, name: true, slug: true } } } },

@@ -1,120 +1,133 @@
 import Link from "next/link";
-import { PackageSearch, SlidersHorizontal } from "lucide-react";
-import { listProducts, type CatalogQuery } from "@/modules/catalog/repository";
-import { db } from "@/lib/db";
+import { PackageSearch, SlidersHorizontal, X } from "lucide-react";
+import { getNavCategories, listProducts, type CatalogQuery } from "@/modules/catalog/repository";
+import { bestsellerRanking } from "@/modules/catalog/bestsellers";
 import { ProductGrid } from "./product-card";
 import { EmptyState } from "@/components/ui/misc";
-import { clampInt } from "@/lib/utils";
-import { parseEuros } from "@/lib/money";
+import { formatEuros } from "@/lib/money";
 
-export type SearchParams = Record<string, string | string[] | undefined>;
+export { NEW_ARRIVALS_DAYS, newArrivalsSince, pageWindow, parseCatalogParams, type SearchParams } from "@/modules/catalog/catalog-params";
+import { NEW_ARRIVALS_DAYS, SORTS, SORT_LABELS, one, pageWindow, parseCatalogParams, qs, type SearchParams } from "@/modules/catalog/catalog-params";
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-function euros(v: string | undefined) {
-  if (!v) return undefined;
-  try {
-    return parseEuros(v);
-  } catch {
-    return undefined;
-  }
-}
-
-export function parseCatalogParams(sp: SearchParams, defaults: Partial<CatalogQuery> = {}): CatalogQuery {
-  const sort = one(sp.tri);
-  return {
-    ...defaults,
-    q: one(sp.q) ?? defaults.q,
-    category: one(sp.categorie) ?? defaults.category,
-    minPrice: euros(one(sp.min)),
-    maxPrice: euros(one(sp.max)),
-    available: one(sp.dispo) === "1" || undefined,
-    onSale: defaults.onSale || one(sp.promo) === "1" || undefined,
-    featured: defaults.featured,
-    sort: (["newest", "price_asc", "price_desc", "popular"] as const).find((s) => s === sort) ?? defaults.sort ?? "newest",
-    page: clampInt(one(sp.page), 1, 500, 1),
-    perPage: 24,
-  };
-}
-
-function qs(sp: SearchParams, patch: Record<string, string | undefined>) {
-  const u = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) { const x = one(v); if (x) u.set(k, x); }
-  for (const [k, v] of Object.entries(patch)) { if (v) u.set(k, v); else u.delete(k); }
-  const s = u.toString();
-  return s ? `?${s}` : "";
-}
-
-/** Catalogue filtrable : filtres et tri en paramètres d'URL (indexables, partageables, sans JS). */
-export async function CatalogView({ basePath, searchParams, defaults = {}, hideCategoryFilter = false }: { basePath: string; searchParams: SearchParams; defaults?: Partial<CatalogQuery>; hideCategoryFilter?: boolean }) {
+/**
+ * Catalogue filtrable : filtres et tri en paramètres d'URL (indexables, partageables, sans JS).
+ * `lockedSort` : la page impose son ordre (ex. classement des ventes) et propose seulement les tris par prix.
+ */
+export async function CatalogView({ basePath, searchParams, defaults = {}, hideCategoryFilter = false, hideNewFilter = false, emptyTitle, emptyText }: {
+  basePath: string;
+  searchParams: SearchParams;
+  defaults?: Partial<CatalogQuery>;
+  hideCategoryFilter?: boolean;
+  hideNewFilter?: boolean;
+  emptyTitle?: string;
+  emptyText?: string;
+}) {
   const query = parseCatalogParams(searchParams, defaults);
-  const [result, categories] = await Promise.all([
-    listProducts(query),
-    hideCategoryFilter ? Promise.resolve([]) : db.category.findMany({ where: { isVisible: true }, orderBy: [{ parentId: "asc" }, { position: "asc" }], select: { name: true, slug: true } }),
-  ]);
+  const ranked = defaults.sort === "ranking";
+  // « Meilleures ventes » comme tri : seulement s'il existe un vrai classement des ventes payées.
+  const ranking = ranked ? null : await bestsellerRanking();
+  const canSortPopular = !!ranking?.enough;
+  if (query.sort === "popular") {
+    if (ranking?.enough) Object.assign(query, { ids: ranking.entries.map((e) => e.productId), sort: "ranking" });
+    else query.sort = "newest";
+  }
+  if (ranked && query.sort !== "price_asc" && query.sort !== "price_desc") query.sort = "ranking";
+
+  const [result, universes] = await Promise.all([listProducts(query), hideCategoryFilter ? Promise.resolve([]) : getNavCategories()]);
+  const sortOptions = ranked
+    ? ([["", "Meilleures ventes"], ["price_asc", SORT_LABELS.price_asc], ["price_desc", SORT_LABELS.price_desc]] as const)
+    : SORTS.filter((s) => s !== "popular" || canSortPopular).map((s) => [s, SORT_LABELS[s]] as const);
+  const currentSort = ranked ? (query.sort === "ranking" ? "" : query.sort) : query.sort;
+  const catName = universes.flatMap((u) => [u, ...u.children]).find((c) => c.slug === query.category)?.name;
+
+  const chips: { label: string; href: string }[] = [];
+  if (query.q) chips.push({ label: `« ${query.q} »`, href: `${basePath}${qs(searchParams, { q: undefined, page: undefined })}` });
+  if (!hideCategoryFilter && query.category && catName) chips.push({ label: catName, href: `${basePath}${qs(searchParams, { categorie: undefined, page: undefined })}` });
+  if (query.minPrice != null) chips.push({ label: `Dès ${formatEuros(query.minPrice)}`, href: `${basePath}${qs(searchParams, { min: undefined, page: undefined })}` });
+  if (query.maxPrice != null) chips.push({ label: `Jusqu'à ${formatEuros(query.maxPrice)}`, href: `${basePath}${qs(searchParams, { max: undefined, page: undefined })}` });
+  if (query.available) chips.push({ label: "Disponible", href: `${basePath}${qs(searchParams, { dispo: undefined, page: undefined })}` });
+  if (query.onSale && !defaults.onSale) chips.push({ label: "En promotion", href: `${basePath}${qs(searchParams, { promo: undefined, page: undefined })}` });
+  if (one(searchParams.nouveau) === "1" && !defaults.publishedSince) chips.push({ label: "Nouveautés", href: `${basePath}${qs(searchParams, { nouveau: undefined, page: undefined })}` });
+
   const renderFilters = (id: string, className: string) => (
-          <form action={basePath} className={className}>
-            <p className="flex items-center gap-2 font-bold text-night-900"><SlidersHorizontal className="size-4" aria-hidden /> Filtres</p>
-            {query.q && <input type="hidden" name="q" value={query.q} />}
-            {!hideCategoryFilter && categories.length > 0 && (
-              <div>
-                <label htmlFor={`${id}-cat`} className="mb-1.5 block text-sm font-medium">Catégorie</label>
-                <select id={`${id}-cat`} name="categorie" defaultValue={query.category ?? ""} className="h-10 w-full rounded-xl border border-line px-3 text-sm">
-                  <option value="">Toutes</option>
-                  {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
-                </select>
-              </div>
-            )}
-            <fieldset>
-              <legend className="mb-1.5 text-sm font-medium">Prix (€)</legend>
-              <div className="flex items-center gap-2">
-                <input name="min" inputMode="decimal" placeholder="Min" defaultValue={one(searchParams.min)} aria-label="Prix minimum" className="h-10 w-full rounded-xl border border-line px-3 text-sm" />
-                <span className="text-muted">–</span>
-                <input name="max" inputMode="decimal" placeholder="Max" defaultValue={one(searchParams.max)} aria-label="Prix maximum" className="h-10 w-full rounded-xl border border-line px-3 text-sm" />
-              </div>
-            </fieldset>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="dispo" value="1" defaultChecked={query.available} className="accent-orange-500" /> Disponible uniquement</label>
-            {!defaults.onSale && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="promo" value="1" defaultChecked={query.onSale} className="accent-orange-500" /> En promotion</label>}
-            <div>
-              <label htmlFor={`${id}-sort`} className="mb-1.5 block text-sm font-medium">Trier par</label>
-              <select id={`${id}-sort`} name="tri" defaultValue={query.sort} className="h-10 w-full rounded-xl border border-line px-3 text-sm">
-                <option value="newest">Nouveautés</option>
-                <option value="popular">Meilleures ventes</option>
-                <option value="price_asc">Prix croissant</option>
-                <option value="price_desc">Prix décroissant</option>
-              </select>
-            </div>
-            <div className="flex gap-2">
-              <button className="h-10 flex-1 rounded-xl bg-night-900 text-sm font-semibold text-white hover:bg-night-800">Appliquer</button>
-              <Link href={basePath} className="grid h-10 place-items-center rounded-xl border border-line px-3 text-sm">Réinitialiser</Link>
-            </div>
-          </form>
+    <form action={basePath} className={className}>
+      <p className="flex items-center gap-2 font-bold text-night-900"><SlidersHorizontal className="size-4" aria-hidden /> Filtres</p>
+      {query.q && <input type="hidden" name="q" value={query.q} />}
+      {!hideCategoryFilter && universes.length > 0 && (
+        <div>
+          <label htmlFor={`${id}-cat`} className="mb-1.5 block text-sm font-medium">Catégorie</label>
+          <select id={`${id}-cat`} name="categorie" defaultValue={query.category ?? ""} className="h-10 w-full rounded-xl border border-line bg-white px-3 text-sm">
+            <option value="">Toutes</option>
+            {universes.map((u) => (
+              <optgroup key={u.slug} label={u.name}>
+                <option value={u.slug}>Tout l&apos;univers {u.name} ({u.count})</option>
+                {u.children.map((c) => <option key={c.slug} value={c.slug}>{c.name} ({c.count})</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+      )}
+      <fieldset>
+        <legend className="mb-1.5 text-sm font-medium">Prix (€)</legend>
+        <div className="flex items-center gap-2">
+          <input name="min" inputMode="decimal" placeholder="Min" defaultValue={one(searchParams.min)} aria-label="Prix minimum" className="h-10 w-full rounded-xl border border-line px-3 text-sm" />
+          <span className="text-muted">–</span>
+          <input name="max" inputMode="decimal" placeholder="Max" defaultValue={one(searchParams.max)} aria-label="Prix maximum" className="h-10 w-full rounded-xl border border-line px-3 text-sm" />
+        </div>
+      </fieldset>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="dispo" value="1" defaultChecked={query.available} className="accent-orange-500" /> Disponible uniquement</label>
+      {!defaults.onSale && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="promo" value="1" defaultChecked={query.onSale} className="accent-orange-500" /> En promotion</label>}
+      {!defaults.publishedSince && !hideNewFilter && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="nouveau" value="1" defaultChecked={one(searchParams.nouveau) === "1"} className="accent-orange-500" /> Nouveautés ({NEW_ARRIVALS_DAYS} derniers jours)</label>}
+      <div>
+        <label htmlFor={`${id}-sort`} className="mb-1.5 block text-sm font-medium">Trier par</label>
+        <select id={`${id}-sort`} name="tri" defaultValue={currentSort} className="h-10 w-full rounded-xl border border-line bg-white px-3 text-sm">
+          {sortOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </div>
+      <div className="flex gap-2">
+        <button className="h-10 flex-1 rounded-xl bg-night-900 text-sm font-semibold text-white hover:bg-night-800">Appliquer</button>
+        <Link href={basePath} className="grid h-10 place-items-center rounded-xl border border-line px-3 text-sm">Réinitialiser</Link>
+      </div>
+    </form>
   );
+  const noFilter = !query.q && !query.category && chips.length === 0;
   return (
     <div className="container-page mt-8 grid gap-6 lg:grid-cols-[260px_1fr] lg:gap-8">
       <aside>
         <details className="group rounded-2xl border border-line bg-white shadow-card lg:hidden">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 font-bold text-night-900">
-            <span className="flex items-center gap-2"><SlidersHorizontal className="size-4" aria-hidden /> Filtres et tri</span>
+            <span className="flex items-center gap-2"><SlidersHorizontal className="size-4" aria-hidden /> Filtres et tri{chips.length > 0 && <span className="rounded-full bg-orange-500 px-2 text-xs text-white">{chips.length}</span>}</span>
             <span className="text-sm font-normal text-muted group-open:hidden">Afficher</span>
           </summary>
           {renderFilters("fm", "space-y-5 border-t border-line p-5")}
         </details>
         <div className="hidden lg:block">{renderFilters("fd", "sticky top-36 space-y-5 rounded-2xl border border-line bg-white p-5 shadow-card")}</div>
       </aside>
-      <div>
-        <p className="mb-4 text-sm text-muted" aria-live="polite">{result.total} produit{result.total > 1 ? "s" : ""}</p>
+      <div className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <p className="mr-2 text-sm text-muted" aria-live="polite">{result.total} produit{result.total > 1 ? "s" : ""}</p>
+          {chips.map((c) => (
+            <Link key={c.label} href={c.href} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold text-night-900 hover:border-orange-500" aria-label={`Retirer le filtre ${c.label}`}>
+              {c.label} <X className="size-3" aria-hidden />
+            </Link>
+          ))}
+        </div>
         {result.items.length === 0 ? (
-          <EmptyState icon={<PackageSearch className="size-7" aria-hidden />} title={result.total === 0 && !query.q && !query.category ? "Catalogue en préparation" : "Aucun produit ne correspond"}>
-            {result.total === 0 && !query.q && !query.category ? "Les premiers produits arrivent bientôt." : "Essayez d'élargir vos filtres ou votre recherche."}
+          <EmptyState icon={<PackageSearch className="size-7" aria-hidden />} title={emptyTitle ?? (result.total === 0 && noFilter ? "Catalogue en préparation" : "Aucun produit ne correspond")}>
+            {emptyText ?? (result.total === 0 && noFilter ? "Les premiers produits arrivent bientôt." : "Essayez d'élargir vos filtres ou votre recherche.")}
           </EmptyState>
         ) : (
           <>
             <ProductGrid products={result.items} />
             {result.pages > 1 && (
-              <nav className="mt-10 flex items-center justify-center gap-2" aria-label="Pagination">
+              <nav className="mt-10 flex flex-wrap items-center justify-center gap-2" aria-label="Pagination">
                 {result.page > 1 && <Link rel="prev" href={`${basePath}${qs(searchParams, { page: String(result.page - 1) })}`} className="rounded-xl border border-line px-4 py-2 text-sm font-semibold hover:bg-surface">Précédent</Link>}
-                <span className="px-3 text-sm text-muted">Page {result.page} / {result.pages}</span>
-                {result.page < result.pages && <Link rel="next" href={`${basePath}${qs(searchParams, { page: String(result.page + 1) })}`} className="rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600">Voir plus</Link>}
+                {pageWindow(result.page, result.pages).map((p, i) =>
+                  p === "…" ? <span key={`e${i}`} className="px-1 text-muted">…</span> : (
+                    <Link key={p} href={`${basePath}${qs(searchParams, { page: p === 1 ? undefined : String(p) })}`} aria-current={p === result.page ? "page" : undefined} className={`grid size-10 place-items-center rounded-xl text-sm font-semibold ${p === result.page ? "bg-night-900 text-white" : "border border-line hover:bg-surface"}`}>{p}</Link>
+                  ),
+                )}
+                {result.page < result.pages && <Link rel="next" href={`${basePath}${qs(searchParams, { page: String(result.page + 1) })}`} className="rounded-xl bg-orange-500 px-4 py-2 text-sm font-semibold text-white hover:bg-orange-600">Suivant</Link>}
               </nav>
             )}
           </>
