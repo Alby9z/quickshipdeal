@@ -12,14 +12,18 @@ describe("audit du catalogue", () => {
     const noImg = await makeProduct({ priceCents: 1990, costPriceCents: 500 });
     const fake = await makeProduct({ priceCents: 2990, costPriceCents: 800 });
     await db.product.update({ where: { id: fake.id }, data: { compareAtCents: 2990 } });
-    const loss = await makeProduct({ priceCents: 1500, costPriceCents: 900 });
+    const loss = await makeProduct({ priceCents: 1500, costPriceCents: 1000 });
+    const vatOnly = await makeProduct({ priceCents: 1990, costPriceCents: 1300 });
+    await db.auditLog.create({ data: { action: "supplier.cj_discovery_item", entityType: "Supplier", entityId: "s", changes: { status: "imported", productId: vatOnly.id, freightCents: 400 } } });
     await db.auditLog.create({ data: { action: "supplier.cj_discovery_item", entityType: "Supplier", entityId: "s", changes: { status: "imported", productId: loss.id, freightCents: 600 } } });
     await db.product.updateMany({ data: { status: "PUBLISHED", publishedAt: new Date() } });
 
     const k = await keys();
     expect(k.no_image!.examples).toContain(noImg.slug);
     expect(k.fake_compare_at!.examples).toEqual([fake.slug]);
+    // TVA non configurée : rien n'est déduit, comme à l'import CJ ; le risque « TVA 20 % » est signalé à part.
     expect(k.loss_with_free_shipping!.examples).toEqual([loss.slug]);
+    expect(k.loss_if_vat_standard!.examples.sort()).toEqual([loss.slug, vatOnly.slug].sort());
     expect(k.no_freight!.examples).toContain(noImg.slug);
   });
 

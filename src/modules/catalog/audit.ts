@@ -1,5 +1,7 @@
 import { db } from "@/lib/db";
 import { estimatedMarginCents } from "@/modules/suppliers/cj-curated-import";
+import { applicableVatBps } from "@/modules/pricing/pricing";
+import { getSetting } from "@/modules/settings/service";
 
 /**
  * Audit qualité du catalogue publié (lecture seule).
@@ -38,7 +40,7 @@ async function freightByProduct() {
 }
 
 export async function catalogAudit(now = new Date()): Promise<CatalogAudit> {
-  const [counts, products, categories, freight] = await Promise.all([
+  const [counts, products, categories, freight, tax] = await Promise.all([
     db.product.groupBy({ by: ["status"], where: { deletedAt: null }, _count: true }),
     db.product.findMany({
       where: { status: "PUBLISHED", deletedAt: null },
@@ -53,7 +55,10 @@ export async function catalogAudit(now = new Date()): Promise<CatalogAudit> {
     }),
     db.category.findMany({ where: { isVisible: true }, select: { slug: true, parentId: true, _count: { select: { primaryProducts: { where: { status: "PUBLISHED", deletedAt: null } } } } } }),
     freightByProduct(),
+    getSetting("tax"),
   ]);
+  // Même règle que l'import CJ : la TVA n'est déduite qu'en régime « TVA standard ».
+  const vat = (rate: number) => applicableVatBps(rate, tax.vatMode);
 
   const issues: CatalogIssue[] = [];
   const add = (key: string, label: string, severity: CatalogIssue["severity"], hits: string[]) => {
@@ -71,19 +76,17 @@ export async function catalogAudit(now = new Date()): Promise<CatalogAudit> {
   add("no_image", "Produit publié sans image", "bloquant", by((p) => p.images.length === 0));
   add("no_category", "Produit sans catégorie visible", "bloquant", by((p) => !p.primaryCategoryId || p.primaryCategory?.isVisible === false));
   add("bad_price", "Prix nul ou négatif", "bloquant", by((p) => p.priceCents <= 0));
-  add("variant_below_cost", "Variante vendue sous son coût d'achat", "bloquant", by((p) => p.variants.some((v) => v.priceCents != null && v.costPriceCents != null && v.priceCents * 10_000 / (10_000 + p.vatRateBps) <= v.costPriceCents)));
-  add(
-    "loss_with_free_shipping",
-    "Marge négative estimée (livraison offerte, transport CJ et frais Stripe déduits)",
-    "bloquant",
-    by((p) => {
-      const f = freight.get(p.id);
-      if (f == null || !p.costPriceCents) return false;
-      const price = effectivePrice(p, now);
-      const worstCost = Math.max(p.costPriceCents, ...p.variants.map((v) => v.costPriceCents ?? 0));
-      return estimatedMarginCents(price, p.vatRateBps, worstCost, f, 0) < 0;
-    }),
-  );
+  add("variant_below_cost", "Variante vendue sous son coût d'achat", "bloquant", by((p) => p.variants.some((v) => v.priceCents != null && v.costPriceCents != null && v.priceCents * 10_000 / (10_000 + vat(p.vatRateBps)) <= v.costPriceCents)));
+  const margin = (p: (typeof products)[number], vatBps: number) => {
+    const f = freight.get(p.id);
+    if (f == null || !p.costPriceCents) return null;
+    const worstCost = Math.max(p.costPriceCents, ...p.variants.map((v) => v.costPriceCents ?? 0));
+    return estimatedMarginCents(effectivePrice(p, now), vatBps, worstCost, f, 0);
+  };
+  add("loss_with_free_shipping", "Marge négative estimée (livraison offerte, transport CJ et frais Stripe déduits, régime de TVA actuel)", "bloquant", by((p) => (margin(p, vat(p.vatRateBps)) ?? 0) < 0));
+  if (tax.vatMode !== "STANDARD") {
+    add("loss_if_vat_standard", "Deviendrait à perte si la boutique passe en TVA standard (prix à revoir avant ce changement)", "important", by((p) => (margin(p, p.vatRateBps) ?? 0) < 0));
+  }
   add("fake_compare_at", "Ancien prix barré inférieur ou égal au prix (promotion trompeuse)", "bloquant", by((p) => p.compareAtCents != null && p.compareAtCents <= effectivePrice(p, now)));
   add("no_cost", "Coût d'achat inconnu (marge non vérifiable)", "important", by((p) => !p.costPriceCents));
   add("no_freight", "Transport CJ non journalisé à l'import (marge à revérifier)", "mineur", by((p) => !!p.costPriceCents && !freight.has(p.id)));
