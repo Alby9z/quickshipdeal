@@ -6,8 +6,6 @@ import { supplierAdapter, adapterStatus } from "@/integrations/suppliers";
 import type { SupplierCatalogItem } from "@/integrations/suppliers/adapter";
 import { notifyAdmins } from "@/modules/audit/service";
 import { notifyStatusChange, transitionOrder } from "@/modules/orders/service";
-import { applicableVatBps, priceFromMarginRule } from "@/modules/pricing/pricing";
-import { getSetting } from "@/modules/settings/service";
 
 /**
  * Met à jour une référence fournisseur et, si elle est liée à un produit :
@@ -63,17 +61,9 @@ export async function updateLinkedProduct(tx: Tx, supplier: Supplier, productId:
     await tx.priceHistory.create({
       data: { productId: product.id, field: "costPriceCents", oldValueCents: product.costPriceCents, newValueCents: item.costPriceCents, source: "supplier_sync", reason: `Synchro ${supplier.name}` },
     });
-    if (supplier.autoApplyMargin) {
-      // Même calcul qu'à l'import : TVA ajoutée seulement si la boutique est assujettie.
-      const { vatMode } = await getSetting("tax");
-      const suggested = priceFromMarginRule(item.costPriceCents, { type: supplier.marginRuleType, value: supplier.marginRuleValue }, applicableVatBps(product.vatRateBps, vatMode));
-      if (suggested != null && suggested !== product.priceCents) {
-        data.priceCents = suggested;
-        await tx.priceHistory.create({
-          data: { productId: product.id, field: "priceCents", oldValueCents: product.priceCents, newValueCents: suggested, source: "margin_rule", reason: `Règle de marge ${supplier.name}` },
-        });
-      }
-    } else {
+    {
+      // Un prix de vente n'est JAMAIS modifié automatiquement par un changement de coût fournisseur :
+      // l'exploitant est prévenu et décide (révision des prix validée dans l'administration).
       await notifyAdmins(
         {
           level: "warning",

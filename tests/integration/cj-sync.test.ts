@@ -59,14 +59,16 @@ describe("synchronisation des produits CJ", () => {
     expect(sync.status).toBe("SUCCESS");
   });
 
-  it("applique la règle de marge quand elle est automatique", async () => {
+  it("ne modifie jamais le prix de vente, même avec l'ancien réglage de marge automatique", async () => {
     await db.supplier.update({ where: { id: supplierId }, data: { autoApplyMargin: true } });
     const { productId } = await importCjProduct(supplierId, "PID-1", undefined, detail({ variants: [] }));
+    const before = await db.product.findUniqueOrThrow({ where: { id: productId } });
     await syncCjProducts({ fetchProduct: async () => detail({ priceUsdCents: 2000, variants: [] }) });
     const p = await db.product.findUniqueOrThrow({ where: { id: productId } });
     expect(p.costPriceCents).toBe(1800);
-    expect(p.priceCents).toBe(3690); // 18 € +100 % = 36 € → 36,90 €
-    expect(await db.priceHistory.count({ where: { productId, source: "margin_rule" } })).toBe(1);
+    expect(p.priceCents).toBe(before.priceCents);
+    expect(await db.priceHistory.count({ where: { productId, source: "margin_rule" } })).toBe(0);
+    expect(await db.notification.count({ where: { type: "supplier_price_change" } })).toBe(1);
   });
 
   it("marque une variante disparue chez CJ comme arrêtée", async () => {

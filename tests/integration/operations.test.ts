@@ -40,14 +40,14 @@ describe("fournisseurs", () => {
     expect(await db.priceHistory.count({ where: { productId: p.id, field: "costPriceCents" } })).toBe(1);
     expect(await db.notification.count({ where: { type: "supplier_price_change" } })).toBe(1);
   });
-  it("applique la règle de marge seulement si elle est activée", async () => {
+  it("un changement de coût fournisseur ne modifie jamais le prix de vente", async () => {
     const supplier = await db.supplier.create({ data: { name: "Auto", isEnabled: true, marginRuleType: "percent", marginRuleValue: 10000, autoApplyMargin: true } });
     const p = await makeProduct({ priceCents: 2990, costPriceCents: 1000, supplierId: supplier.id });
     await db.supplierProduct.create({ data: { supplierId: supplier.id, externalSku: "EXT-2", productId: p.id, costPriceCents: 1000 } });
     await db.$transaction((tx) => applySupplierItem(tx, supplier, { externalSku: "EXT-2", costPriceCents: 1500 }));
     const after = await db.product.findUniqueOrThrow({ where: { id: p.id } });
-    expect(after.priceCents).not.toBe(2990);
-    expect(after.priceCents % 100).toBe(90);
+    expect(after.costPriceCents).toBe(1500);
+    expect(after.priceCents).toBe(2990);
   });
   it("une synchro API non configurée échoue proprement, sans rien simuler", async () => {
     const supplier = await db.supplier.create({ data: { name: "BigBuy", type: "BIGBUY", isEnabled: true } });

@@ -138,10 +138,9 @@ export async function GET(req: Request) {
 
     if (action === "recheck") {
       // Recontrôle marge / stock / prix de tous les produits CJ avec les données CJ du moment (en arrière-plan).
-      // Un produit publié qui ne passe plus est repassé en brouillon ; le prix suit désormais le coût CJ (×2,5).
+      // Lecture seule : rien n'est dépublié ni repricé, les produits en échec sont seulement listés (action « checks »).
       const running = await db.auditLog.findFirst({ where: { action: "supplier.cj_curated_run", entityId: supplier.id, createdAt: { gt: new Date(Date.now() - 290_000) } } });
       if (running) return NextResponse.json({ ok: false, error: "Un traitement est déjà en cours.", since: running.createdAt });
-      await db.supplier.update({ where: { id: supplier.id }, data: { autoApplyMargin: true } });
       const since = new Date(Date.now() - 6 * 3600_000);
       const recent = await db.auditLog.findMany({ where: { action: "supplier.cj_margin_check", entityId: supplier.id, createdAt: { gt: since } }, select: { changes: true } });
       const done = new Set(recent.map((r) => (r.changes as { productId?: string } | null)?.productId).filter(Boolean));
@@ -159,11 +158,7 @@ export async function GET(req: Request) {
             await audit({ action: "supplier.cj_margin_check_error", entityType: "Supplier", entityId: supplierId, changes: { productId: p.id, error: (e as Error).message.slice(0, 200) } });
             continue;
           }
-          let unpublished = false;
-          if (r.status === "blocked" && p.status === "PUBLISHED") {
-            await bulkUpdateProducts([p.id], "unpublish", null);
-            unpublished = true;
-          }
+          const unpublished = false;
           await audit({ action: "supplier.cj_margin_check", entityType: "Supplier", entityId: supplierId, changes: { ...r, wasPublished: p.status === "PUBLISHED", unpublished } });
         }
       });
