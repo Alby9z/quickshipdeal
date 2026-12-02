@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { db } from "@/lib/db";
 import { siteUrl } from "@/lib/env";
-import { publicProductWhere } from "@/modules/catalog/repository";
+import { filledCategoryWhere, publicProductWhere } from "@/modules/catalog/repository";
 import { publicPostWhere } from "@/modules/blog/queries";
 
 // Généré à la demande (pas au build) : le build ne dépend pas de la base.
@@ -15,7 +15,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [products, categories, posts, pages] = await Promise.all([
     // AND explicite : un « OR » ajouté par décomposition écraserait celui de publicProductWhere (date de publication).
     db.product.findMany({ where: { AND: [publicProductWhere(), { OR: [{ seo: null }, { seo: { noIndex: false } }] }] }, select: { slug: true, updatedAt: true } }),
-    db.category.findMany({ where: { isVisible: true }, select: { slug: true, updatedAt: true } }),
+    db.category.findMany({ where: filledCategoryWhere(), select: { slug: true, updatedAt: true } }),
     db.blogPost.findMany({ where: publicPostWhere(), select: { slug: true, updatedAt: true } }),
     db.page.findMany({ where: { status: "PUBLISHED" }, select: { key: true, updatedAt: true } }),
   ]);

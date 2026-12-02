@@ -662,6 +662,7 @@ model Order {
   paidAt              DateTime?
   cancelledAt         DateTime?
   guestAccessToken    String?       @unique // suivi de commande invité
+  isTest              Boolean       @default(false) // commande de test : exclue des statistiques et des meilleures ventes
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 

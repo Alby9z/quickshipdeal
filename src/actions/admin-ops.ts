@@ -209,6 +209,15 @@ export const savePromotionAction = adminAction("promotion:write", async (user, f
   return { message: "Promotion enregistrée. Le prix promo de chaque produit reste défini sur sa fiche (prix réel).", revalidate: ["/admin/promotions"] };
 });
 
+/** Marque une commande comme test : elle sort du classement des meilleures ventes. */
+export const orderTestFlagAction = adminAction("order:write", async (user, f) => {
+  const id = str(f, "orderId");
+  const isTest = str(f, "isTest") === "1";
+  await db.order.update({ where: { id }, data: { isTest } });
+  await audit({ actorId: user.id, action: "order.test_flag", entityType: "Order", entityId: id, changes: { isTest } });
+  return { message: isTest ? "Commande marquée comme test" : "Commande réelle", revalidate: [`/admin/commandes/${id}`, "/meilleures-ventes"] };
+});
+
 // ─────────── Avis ───────────
 export const moderateReviewAction = adminAction("review:write", async (user, f) => {
   const id = str(f, "id");
