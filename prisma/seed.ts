@@ -12,6 +12,8 @@ import { EMAIL_TYPE_LABELS } from "../src/modules/emails/templates";
 import { SEED_PAGES } from "./seed-data/pages";
 import { SEED_CATEGORIES } from "./seed-data/categories";
 
+const BUSINESS_VAT_NUMBER = "FR55981011810";
+
 const db = new PrismaClient();
 
 async function main() {
@@ -50,7 +52,7 @@ async function main() {
         returnAddress: "",
         email: "quickshipdeal@gmail.com",
         phone: "06 46 28 35 81",
-        vatNumber: "",
+        vatNumber: BUSINESS_VAT_NUMBER,
         publicationDirector: "Brian MARTIN",
         hostName: "",
         hostAddress: "",
@@ -60,6 +62,13 @@ async function main() {
       },
     },
   });
+  // N° de TVA intracommunautaire communiqué par l'exploitant le 02/12/2026 (clé 55 conforme au SIREN 981 011 810).
+  // Renseigné uniquement s'il est encore vide : une valeur saisie dans l'admin n'est jamais écrasée.
+  const business = await db.appSetting.findUnique({ where: { key: "business" } });
+  const businessValue = (business?.value ?? {}) as Record<string, unknown>;
+  if (business && !businessValue.vatNumber) {
+    await db.appSetting.update({ where: { key: "business" }, data: { value: { ...businessValue, vatNumber: BUSINESS_VAT_NUMBER } } });
+  }
   await db.appSetting.upsert({ where: { key: "tax" }, update: {}, create: { key: "tax", value: { vatMode: "UNCONFIGURED", defaultVatRateBps: 2000 } } });
   await db.appSetting.upsert({ where: { key: "store" }, update: {}, create: { key: "store", value: {} } });
 

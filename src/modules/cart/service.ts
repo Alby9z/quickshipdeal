@@ -9,9 +9,15 @@ import { publicProductWhere } from "@/modules/catalog/repository";
 import { applicableVatBps, effectivePrice } from "@/modules/pricing/pricing";
 import { getSetting } from "@/modules/settings/service";
 import { computeTotals, type CouponInput } from "./totals";
+import { variantImageFromRaw } from "@/modules/catalog/product-options";
 
 export const CART_COOKIE = "qsd_cart";
 const MAX_QTY = 20;
+
+function variantPhoto(variant: { name: string; supplierProducts: { rawData: Prisma.JsonValue }[] } | null, productName: string) {
+  const url = variantImageFromRaw(variant?.supplierProducts[0]?.rawData);
+  return url && variant ? { url, alt: `${productName} — ${variant.name}` } : null;
+}
 
 const cartInclude = {
   items: {
@@ -24,7 +30,8 @@ const cartInclude = {
           inventory: true,
         },
       },
-      variant: { include: { inventory: true } },
+      // Photo propre à la variante (données fournisseur, lecture seule) pour afficher la bonne couleur au panier.
+      variant: { include: { inventory: true, supplierProducts: { select: { rawData: true }, take: 1 } } },
     },
   },
 } satisfies Prisma.CartInclude;
@@ -162,7 +169,7 @@ export async function getCartView(opts: { shippingRateId?: string | null; countr
       name: p.name,
       variantName: item.variant?.name ?? null,
       sku: item.variant?.sku ?? p.sku,
-      image: p.images[0] ?? null,
+      image: variantPhoto(item.variant, p.name) ?? p.images[0] ?? null,
       quantity: item.quantity,
       purchasableQty: Math.min(item.quantity, max),
       unitCents,

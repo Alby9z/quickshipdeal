@@ -1,3 +1,4 @@
+import { customerReference } from "@/modules/catalog/public-reference";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -32,7 +33,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <Link href={`/produit/${l.slug}`} className="font-semibold text-night-900 hover:text-electric-500">{l.name}</Link>
                     {l.variantName && <p className="text-xs text-muted">{l.variantName}</p>}
-                    <p className="font-mono text-xs text-muted">Réf. {l.sku}</p>
+                    {customerReference(l.sku) && <p className="font-mono text-xs text-muted">Réf. {customerReference(l.sku)}</p>}
                     {l.leadTime && <p className="text-xs text-muted">Livraison estimée : {l.leadTime.min}–{l.leadTime.max} jours ouvrés</p>}
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
                       <CartLineControls itemId={l.id} quantity={l.quantity} />
