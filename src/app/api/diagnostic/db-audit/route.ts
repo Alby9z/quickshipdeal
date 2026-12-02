@@ -36,6 +36,9 @@ const plain = (rows: Row[]) =>
 const SECTIONS: Record<string, string> = {
   whoami: `SELECT current_user AS "currentUser", session_user AS "sessionUser", current_database() AS db, version() AS version,
              current_setting('transaction_read_only') AS "readOnly", current_setting('server_version_num') AS "serverVersionNum"`,
+  /** Connexions ouvertes par rôle (sans le texte des requêtes) : montre quel rôle utilise la production. */
+  sessions: `SELECT usename AS role, datname AS db, count(*)::int AS n, max(backend_start) AS "lastConnect"
+             FROM pg_stat_activity WHERE usename IS NOT NULL AND usename NOT IN ('cloud_admin') GROUP BY 1, 2 ORDER BY 1, 2`,
   migrations: `SELECT migration_name AS name, started_at AS "startedAt", finished_at AS "finishedAt", rolled_back_at AS "rolledBackAt",
                  applied_steps_count AS steps, (logs IS NOT NULL) AS "hasLogs", left(checksum, 12) AS checksum
                FROM "_prisma_migrations" ORDER BY started_at`,
