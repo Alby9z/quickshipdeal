@@ -23,6 +23,22 @@ if [ "${VERCEL_ENV:-}" = "production" ]; then
   fi
   npx prisma migrate deploy
   npx tsx prisma/seed.ts
+elif [ "${VERCEL_ENV:-}" = "preview" ] && [ "${PREVIEW_DB_ISOLATED:-}" = "1" ]; then
+  # Preview sur sa propre branche Neon : on y applique les migrations de la branche Git.
+  # Garde-fou : PROD_DB_HOST_PREFIX (ex. « ep-xxxx », identifiant du point d'accès Neon de
+  # production, sans secret) est obligatoire, et le build échoue si la preview vise la production.
+  if [ -z "${PROD_DB_HOST_PREFIX:-}" ] || [ -z "${DIRECT_URL:-}" ]; then
+    echo "PREVIEW_DB_ISOLATED=1 exige PROD_DB_HOST_PREFIX et une base configurée." >&2
+    exit 1
+  fi
+  PREVIEW_HOST="$(node -e 'try{process.stdout.write(new URL(process.argv[1]).hostname)}catch{}' "$DIRECT_URL")"
+  case "$PREVIEW_HOST" in
+    "" | "$PROD_DB_HOST_PREFIX"*)
+      echo "Refus : la base de la preview est celle de la production (ou illisible). Aucune migration appliquée." >&2
+      exit 1 ;;
+  esac
+  echo "Preview isolée (${PREVIEW_HOST%%.*}) : application des migrations."
+  npx prisma migrate deploy
 fi
 
 npx next build

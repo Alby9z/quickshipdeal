@@ -76,3 +76,41 @@ describe("client CJ", () => {
     expect(stored.accessToken).toBe("working");
   });
 });
+
+describe("client CJ : jetons chiffrés en base", () => {
+  it("stocke les jetons chiffrés, jamais en clair, et les relit correctement", async () => {
+    mockFetch((url) =>
+      url.pathname.endsWith("/getAccessToken")
+        ? ok({ openId: 7, accessToken: "tok-secret", accessTokenExpiryDate: future(180), refreshToken: "ref-secret", refreshTokenExpiryDate: future(180) })
+        : ok([]),
+    );
+    await cjRequest("/product/getCategory");
+    const stored = await db.integrationToken.findUniqueOrThrow({ where: { provider: "cjdropshipping" } });
+    expect(stored.accessToken.startsWith("enc:v1:")).toBe(true);
+    expect(stored.refreshToken?.startsWith("enc:v1:")).toBe(true);
+    expect(stored.accessToken).not.toContain("tok-secret");
+    expect(stored.refreshToken).not.toContain("ref-secret");
+    await cjRequest("/product/getCategory");
+    expect(calls.map((c) => c.token)).toEqual([null, "tok-secret", "tok-secret"]);
+  });
+
+  it("lit un ancien jeton en clair puis le rechiffre sur place", async () => {
+    await db.integrationToken.create({ data: { provider: "cjdropshipping", accessToken: "legacy", accessTokenExpiresAt: new Date(future(10)), refreshToken: "legacy-ref", refreshTokenExpiresAt: new Date(future(30)) } });
+    mockFetch(() => ok([]));
+    await cjRequest("/product/getCategory");
+    expect(calls.map((c) => c.token)).toEqual(["legacy"]);
+    const stored = await db.integrationToken.findUniqueOrThrow({ where: { provider: "cjdropshipping" } });
+    expect(stored.accessToken.startsWith("enc:v1:")).toBe(true);
+    expect(stored.refreshToken?.startsWith("enc:v1:")).toBe(true);
+    await cjRequest("/product/getCategory");
+    expect(calls.map((c) => c.token)).toEqual(["legacy", "legacy"]);
+  });
+
+  it("un jeton indéchiffrable (clé changée) est remplacé par une nouvelle authentification", async () => {
+    await db.integrationToken.create({ data: { provider: "cjdropshipping", accessToken: "enc:v1:AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAA", accessTokenExpiresAt: new Date(future(10)) } });
+    mockFetch((url) => (url.pathname.endsWith("/getAccessToken") ? ok({ accessToken: "fresh-2", accessTokenExpiryDate: future(180) }) : ok([])));
+    await cjRequest("/product/getCategory");
+    expect(calls.map((c) => c.url)).toEqual(["/api2.0/v1/authentication/getAccessToken", "/api2.0/v1/product/getCategory"]);
+    expect(calls[1]?.token).toBe("fresh-2");
+  });
+});

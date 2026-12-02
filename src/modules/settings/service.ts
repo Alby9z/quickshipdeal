@@ -37,6 +37,22 @@ export const taxSchema = z.object({
 });
 export type TaxSettings = z.infer<typeof taxSchema>;
 
+const VAT_LABEL = { UNCONFIGURED: "non choisi", FRANCHISE: "franchise en base", STANDARD: "TVA collectée" } as const;
+
+/**
+ * Garde-fou du changement de régime de TVA : il modifie le calcul de tous les prix TTC, des factures et des
+ * révisions de prix. Il exige donc une confirmation écrite (« CONFIRMER ») et, en TVA collectée, le numéro
+ * de TVA intracommunautaire. Renvoie le message d'erreur, ou null si le changement est accepté.
+ */
+export function vatModeChangeError(current: TaxSettings["vatMode"], next: TaxSettings["vatMode"], vatNumber: string, confirmation: string) {
+  if (current === next) return null;
+  if (next === "STANDARD" && !vatNumber.trim()) return "Renseignez d'abord le numéro de TVA intracommunautaire (Informations légales) avant de passer en TVA collectée.";
+  if (confirmation.trim().toUpperCase() !== "CONFIRMER") {
+    return `Changement de régime (${VAT_LABEL[current]} → ${VAT_LABEL[next]}) : il modifie le calcul des prix TTC et des factures. Tapez CONFIRMER après validation par votre comptable.`;
+  }
+  return null;
+}
+
 export const storeSchema = z.object({
   currency: z.string().default("EUR"),
   lowStockThreshold: z.number().int().min(0).default(3),
@@ -55,6 +71,15 @@ export type StoreSettings = z.infer<typeof storeSchema>;
 export const cjSchema = z.object({
   usdToEurRate: z.number().positive().max(10).nullable().default(null),
   rateUpdatedAt: z.string().nullable().default(null),
+  /** Mise à jour automatique du taux (BCE, voir modules/suppliers/fx-rate.ts). Désactivée : taux saisi à la main. */
+  rateAuto: z.boolean().default(true),
+  /** Taux remplacé lors de la dernière mise à jour : distingue un effet de change d'une vraie hausse CJ. */
+  previousUsdToEurRate: z.number().positive().max(10).nullable().default(null),
+  /** Origine du taux en place (« saisie manuelle » ou « BCE ... du AAAA-MM-JJ »). */
+  rateSource: z.string().nullable().default(null),
+  rateCheckedAt: z.string().nullable().default(null),
+  rateLastError: z.string().nullable().default(null),
+  rateAlertedAt: z.string().nullable().default(null),
   /**
    * Transmission des commandes payées à CJ :
    * - off : désactivée (par défaut), les lignes passent en « à transmettre manuellement » ;

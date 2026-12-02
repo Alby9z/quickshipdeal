@@ -12,7 +12,7 @@ import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 export const metadata = { title: "Modifier le produit" };
-const FIELD = { priceCents: "Prix de vente", costPriceCents: "Prix d'achat", salePriceCents: "Prix promo", compareAtCents: "Prix de référence" } as Record<string, string>;
+const FIELD = { priceCents: "Prix de vente", costPriceCents: "Prix d'achat", salePriceCents: "Prix promo", compareAtCents: "Prix de référence", supplierCostCents: "Coût fournisseur (réf. CJ)" } as Record<string, string>;
 
 export default async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireStaff("product:read");

@@ -21,6 +21,7 @@ import { anonymizeUser, recomputeRating } from "@/modules/customers/service";
 import { sendEmail, retryEmail } from "@/modules/emails/service";
 import { enqueue } from "@/jobs/queues";
 import type { OrderStatus, ShipmentStatus, ReturnStatus, TicketStatus, ReviewStatus, SupplierType, DiscountType } from "@prisma/client";
+import { refreshUsdToEurRate } from "@/modules/suppliers/fx-rate";
 
 const int = (f: FormData, k: string) => (str(f, k) === "" ? null : Math.max(0, Math.trunc(Number(str(f, k)))));
 const date = (f: FormData, k: string) => (str(f, k) ? new Date(str(f, k)) : null);
@@ -386,9 +387,25 @@ export const cjRateAction = adminAction("supplier:write", async (user, f) => {
   const rate = Number(str(f, "rate").replace(",", "."));
   if (!Number.isFinite(rate) || rate <= 0 || rate > 10) throw new AppError("Taux invalide (ex. 0,92 pour 1 USD = 0,92 EUR).");
   const current = await getSetting("cj");
-  await setSetting("cj", { ...current, usdToEurRate: rate, rateUpdatedAt: new Date().toISOString() }, user.id);
-  await audit({ actorId: user.id, action: "settings.cj_rate", entityType: "AppSetting", entityId: "cj", changes: { rate } });
-  return { message: `Taux enregistré : 1 USD = ${rate} EUR`, revalidate: [`/admin/fournisseurs/${supplierId}/catalogue-cj`] };
+  // Un taux saisi à la main n'est pas écrasé par la mise à jour automatique : celle-ci est suspendue.
+  await setSetting("cj", { ...current, usdToEurRate: rate, previousUsdToEurRate: current.usdToEurRate, rateUpdatedAt: new Date().toISOString(), rateSource: "saisie manuelle", rateAuto: false }, user.id);
+  await audit({ actorId: user.id, action: "settings.cj_rate", entityType: "AppSetting", entityId: "cj", changes: { rate, auto: false } });
+  return { message: `Taux enregistré : 1 USD = ${rate} EUR (mise à jour automatique suspendue)`, revalidate: [`/admin/fournisseurs/${supplierId}/catalogue-cj`] };
+});
+
+/** Réactive le taux automatique (BCE) et le met à jour immédiatement. */
+export const cjRateAutoAction = adminAction("supplier:write", async (user, f) => {
+  const supplierId = str(f, "supplierId");
+  const current = await getSetting("cj");
+  await setSetting("cj", { ...current, rateAuto: true }, user.id);
+  const r = await refreshUsdToEurRate({ force: true });
+  await audit({ actorId: user.id, action: "settings.cj_rate_auto", entityType: "AppSetting", entityId: "cj", changes: { result: r } });
+  const message =
+    r.status === "updated" ? `Taux automatique réactivé : 1 USD = ${r.to} EUR (BCE du ${r.date}).`
+    : r.status === "kept" ? `Taux automatique réactivé ; taux en place conservé (${r.reason}).`
+    : r.status === "rejected" || r.status === "error" ? `Taux automatique réactivé, mais la mise à jour a échoué : ${r.reason}. Le taux en place reste utilisé.`
+    : "Taux automatique réactivé.";
+  return { message, revalidate: [`/admin/fournisseurs/${supplierId}/catalogue-cj`] };
 });
 
 const CJ_ORDER_MODES = ["off", "sandbox", "live_unpaid"] as const;

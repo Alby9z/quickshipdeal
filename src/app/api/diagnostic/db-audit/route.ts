@@ -234,6 +234,25 @@ async function runAll(queries: Record<string, string>) {
   return out;
 }
 
+/** Hôte et rôle de la connexion utilisée (jamais le mot de passe ni l'URL complète) : vérifie la séparation Preview / Production. */
+function describeConnection() {
+  const describe = (raw: string | undefined) => {
+    if (!raw) return null;
+    try {
+      const u = new URL(raw);
+      return { host: u.hostname, user: decodeURIComponent(u.username), database: u.pathname.replace(/^\//, "") };
+    } catch {
+      return "url-invalide";
+    }
+  };
+  return {
+    runtime: describe(process.env.DATABASE_APP_URL ?? process.env.DATABASE_URL),
+    runtimeRoleOverride: Boolean(process.env.DATABASE_APP_URL),
+    vercelEnv: process.env.VERCEL_ENV ?? null,
+    gitRef: process.env.VERCEL_GIT_COMMIT_REF ?? null,
+  };
+}
+
 export async function GET(req: Request) {
   if (process.env.VERCEL_ENV !== "preview") return new NextResponse("Not found", { status: 404 });
   const params = new URL(req.url).searchParams;
@@ -244,7 +263,7 @@ export async function GET(req: Request) {
   const queries = only ? Object.fromEntries(Object.entries(base).filter(([k]) => only.includes(k))) : base;
   try {
     const result = await runAll(queries);
-    return NextResponse.json({ ok: true, part, generatedAt: new Date().toISOString(), result });
+    return NextResponse.json({ ok: true, part, generatedAt: new Date().toISOString(), connection: describeConnection(), result });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message.slice(-400) }, { status: 500 });
   }

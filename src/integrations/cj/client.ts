@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { NotConfiguredError } from "@/lib/errors";
+import { decryptSecret, encryptSecret, isEncrypted } from "@/lib/secret-box";
 
 /**
  * Client de l'API officielle CJdropshipping v2.0.
@@ -105,14 +106,41 @@ function parseExpiry(v: string | undefined, fallbackDays: number) {
 
 async function saveToken(t: TokenData) {
   const data = {
-    accessToken: t.accessToken,
+    accessToken: encryptSecret(t.accessToken),
     accessTokenExpiresAt: parseExpiry(t.accessTokenExpiryDate, 7),
-    refreshToken: t.refreshToken ?? null,
+    refreshToken: t.refreshToken ? encryptSecret(t.refreshToken) : null,
     refreshTokenExpiresAt: t.refreshToken ? parseExpiry(t.refreshTokenExpiryDate, 30) : null,
     accountId: t.openId != null ? String(t.openId) : null,
   };
   await db.integrationToken.upsert({ where: { provider: PROVIDER }, create: { provider: PROVIDER, ...data }, update: data });
-  return data.accessToken;
+  return t.accessToken;
+}
+
+type StoredToken = { accessToken: string; accessTokenExpiresAt: Date; refreshToken: string | null; refreshTokenExpiresAt: Date | null };
+
+/**
+ * Jeton stocké, déchiffré. Un ancien jeton en clair est rechiffré sur place (compatibilité).
+ * Un jeton indéchiffrable (clé de chiffrement changée) est traité comme absent : une nouvelle
+ * authentification avec la clé API le remplace, sans jamais l'afficher ni le journaliser.
+ */
+async function readStoredToken(): Promise<StoredToken | null> {
+  const t = await db.integrationToken.findUnique({ where: { provider: PROVIDER } });
+  if (!t) return null;
+  try {
+    const plain = { ...t, accessToken: decryptSecret(t.accessToken), refreshToken: t.refreshToken ? decryptSecret(t.refreshToken) : null };
+    if (!isEncrypted(t.accessToken) || (t.refreshToken && !isEncrypted(t.refreshToken))) {
+      await db.integrationToken
+        .updateMany({
+          where: { provider: PROVIDER, accessToken: t.accessToken },
+          data: { accessToken: encryptSecret(plain.accessToken), refreshToken: plain.refreshToken ? encryptSecret(plain.refreshToken) : null },
+        })
+        .catch((e: Error) => logger.warn({ err: e.message }, "CJ : rechiffrement du jeton reporté"));
+    }
+    return plain;
+  } catch {
+    logger.warn("CJ : jeton stocké indéchiffrable (clé de chiffrement différente), nouvelle authentification");
+    return null;
+  }
 }
 
 async function requestNewToken() {
@@ -128,7 +156,7 @@ const MARGIN_MS = 60 * 60 * 1000;
 /** Jeton valide : depuis la base, sinon renouvelé, sinon redemandé avec la clé API. */
 async function accessToken(force = false): Promise<string> {
   if (!force) {
-    const t = await db.integrationToken.findUnique({ where: { provider: PROVIDER } });
+    const t = await readStoredToken();
     if (t && t.accessTokenExpiresAt.getTime() > Date.now() + MARGIN_MS) return t.accessToken;
     if (t?.refreshToken && t.refreshTokenExpiresAt && t.refreshTokenExpiresAt.getTime() > Date.now() + MARGIN_MS) {
       try {

@@ -94,7 +94,7 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
   if (recent?.status === "RUNNING" && recent.createdAt.getTime() > Date.now() - 10 * 60_000) return { status: "skipped", reason: "Synchronisation déjà en cours" };
   if (minIntervalMs > 0 && recent && recent.createdAt.getTime() > Date.now() - minIntervalMs) return { status: "skipped", reason: "Synchronisation récente" };
 
-  const { usdToEurRate } = await getSetting("cj");
+  const { usdToEurRate, previousUsdToEurRate } = await getSetting("cj");
   if (!usdToEurRate) return { status: "skipped", reason: "Taux USD → EUR non renseigné" };
 
   // Produits CJ liés à la boutique, les moins récemment synchronisés d'abord.
@@ -121,7 +121,7 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
     products++;
     try {
       const cj = await withRetry(() => fetchProduct(pid), retryDelayMs);
-      const r = await db.$transaction((tx) => applyCjProduct(tx, supplier, pid, cj, usdToEurRate), { timeout: 30_000 });
+      const r = await db.$transaction((tx) => applyCjProduct(tx, supplier, pid, cj, usdToEurRate, previousUsdToEurRate), { timeout: 30_000 });
       updated += r.updated;
       priceChanges += r.priceChanges;
       if (r.missing.length && log.length < 100) log.push(`${pid} : variante(s) absente(s) chez CJ → ${r.missing.join(", ")}`);
@@ -155,8 +155,18 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
   return { status: "done", syncId: sync.id, products, updated, priceChanges, errors, removed };
 }
 
+/**
+ * Vrai si un changement de coût s'explique entièrement par le changement du taux USD → EUR
+ * (prix CJ en dollars inchangé) : l'alerte « prix d'achat modifié » est alors inutile, une seule
+ * notification ayant annoncé le nouveau taux. Le coût et son historique sont tout de même enregistrés.
+ */
+export function isRateOnlyChange(oldCents: number, newCents: number, previousRate: number | null, rate: number) {
+  if (!previousRate || previousRate === rate || oldCents <= 0) return false;
+  return Math.abs(Math.round((oldCents * rate) / previousRate) - newCents) <= 2;
+}
+
 /** Recopie l'état d'un produit CJ sur ses références fournisseur, ses variantes et le produit boutique. */
-export async function applyCjProduct(tx: Prisma.TransactionClient, supplier: Supplier, pid: string, cj: CjProductDetail, rate: number) {
+export async function applyCjProduct(tx: Prisma.TransactionClient, supplier: Supplier, pid: string, cj: CjProductDetail, rate: number, previousRate: number | null = null) {
   const links = await tx.supplierProduct.findMany({ where: { supplierId: supplier.id, externalProductId: pid, productId: { not: null } } });
   const cost = (usd: number | null | undefined) => (usd == null ? null : usdToEurCents(usd, rate));
   const byVid = new Map(cj.variants.map((v) => [v.vid, v]));
@@ -193,6 +203,22 @@ export async function applyCjProduct(tx: Prisma.TransactionClient, supplier: Sup
       },
     });
     updated++;
+    // Historique du coût de CHAQUE référence fournisseur : le coût de la variante ou du produit
+    // peut ne pas bouger (référence non liée à une variante, autre variante moins chère...),
+    // mais un changement de prix chez CJ doit toujours laisser une trace.
+    if (s.costCents != null && s.costCents !== s.sp.costPriceCents) {
+      await tx.priceHistory.create({
+        data: {
+          productId: s.sp.productId!,
+          variantId: s.sp.variantId,
+          field: "supplierCostCents",
+          oldValueCents: s.sp.costPriceCents,
+          newValueCents: s.costCents,
+          source: "supplier_sync",
+          reason: `Synchro ${supplier.name} · ${s.sp.externalSku}`,
+        },
+      });
+    }
   }
 
   // Niveau produit : coût = prix CJ du produit (ou la variante la moins chère), disponibilité = meilleure variante.
@@ -201,7 +227,13 @@ export async function applyCjProduct(tx: Prisma.TransactionClient, supplier: Sup
   for (const [productId, list] of byProduct) {
     const variantCosts = list.map((s) => s.costCents).filter((c): c is number => c != null);
     const productCost = cost(cj.priceUsdCents) ?? (variantCosts.length ? Math.min(...variantCosts) : null);
-    const product = await updateLinkedProduct(tx, supplier, productId, { costPriceCents: productCost, availability: bestAvailability(list.map((s) => s.availability)) });
+    const product = await updateLinkedProduct(
+      tx,
+      supplier,
+      productId,
+      { costPriceCents: productCost, availability: bestAvailability(list.map((s) => s.availability)) },
+      { silentIf: (oldCents, newCents) => isRateOnlyChange(oldCents, newCents, previousRate, rate) },
+    );
     if (!product) continue;
     for (const s of list) if (s.sp.variantId) await applyVariant(tx, supplier, s.sp, s.costCents, s.availability, product);
   }

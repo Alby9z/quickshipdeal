@@ -6,7 +6,7 @@ import { AdminTitle, Panel } from "@/components/admin/ui";
 import { AdminForm } from "@/components/admin/action-form";
 import { Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/misc";
-import { cjImportProductsAction, cjRateAction } from "@/actions/admin-ops";
+import { cjImportProductsAction, cjRateAction, cjRateAutoAction } from "@/actions/admin-ops";
 import { searchCjProducts, type CjProductSummary } from "@/integrations/cj/catalog";
 import { CjApiError, cjConfigured } from "@/integrations/cj/client";
 import { getSetting } from "@/modules/settings/service";
@@ -115,13 +115,26 @@ export default async function CjCatalogue({ params, searchParams }: { params: Pr
         <div className="space-y-6">
           <Panel title="Taux USD → EUR">
             <p className="mb-3 text-xs text-muted">
-              {cj.usdToEurRate ? `Actuel : 1 USD = ${cj.usdToEurRate} EUR (mis à jour le ${formatDate(cj.rateUpdatedAt, true)}).` : "Non renseigné."} Utilisé pour convertir les prix d&apos;achat CJ. Mettez-le à jour régulièrement.
+              {cj.usdToEurRate ? `Actuel : 1 USD = ${cj.usdToEurRate} EUR (mis à jour le ${formatDate(cj.rateUpdatedAt, true)}${cj.rateSource ? `, ${cj.rateSource}` : ""}).` : "Non renseigné."} Utilisé pour convertir les prix d&apos;achat CJ ; les prix de vente ne changent pas.
             </p>
+            <p className="mb-3 text-xs text-muted" data-testid="fx-mode">
+              {cj.rateAuto
+                ? "Mise à jour automatique : active (taux de référence BCE, vérifié toutes les 6 h, appliqué si l'écart dépasse 0,5 %)."
+                : "Mise à jour automatique : suspendue (taux saisi à la main)."}
+            </p>
+            {cj.rateAuto && cj.rateLastError && <Alert tone="warning" title="Dernière mise à jour automatique en échec">{cj.rateLastError}. Le taux en place reste utilisé.</Alert>}
             {hasPermission(user, "supplier:write") && (
-              <AdminForm action={cjRateAction} submit="Enregistrer" inline>
-                <input type="hidden" name="supplierId" value={id} />
-                <Input name="rate" inputMode="decimal" defaultValue={cj.usdToEurRate ?? ""} placeholder="ex. 0,92" className="h-9 w-28" />
-              </AdminForm>
+              <div className="space-y-3">
+                <AdminForm action={cjRateAction} submit="Saisir à la main" inline>
+                  <input type="hidden" name="supplierId" value={id} />
+                  <Input name="rate" inputMode="decimal" defaultValue={cj.usdToEurRate ?? ""} placeholder="ex. 0,86" className="h-9 w-28" />
+                </AdminForm>
+                {!cj.rateAuto && (
+                  <AdminForm action={cjRateAutoAction} submit="Réactiver le taux automatique" inline>
+                    <input type="hidden" name="supplierId" value={id} />
+                  </AdminForm>
+                )}
+              </div>
             )}
           </Panel>
           <Panel title="Comment ça marche">

@@ -381,7 +381,7 @@ model PriceHistory {
   productId     String
   product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   variantId     String?
-  field         String // priceCents | costPriceCents | salePriceCents | compareAtCents
+  field         String // priceCents | costPriceCents | salePriceCents | compareAtCents | supplierCostCents
   oldValueCents Int?
   newValueCents Int?
   source        String // admin | supplier_sync | margin_rule
