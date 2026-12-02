@@ -2,11 +2,11 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { db, withConnectTimeout } from "@/lib/db";
-import { databaseName, PRODUCTION_DATABASE_NAME } from "@/lib/db-url";
+import { auditDatabaseUrl, databaseName, PRODUCTION_DATABASE_NAME, resolveDatabaseUrls } from "@/lib/db-url";
 
 // Lecture de la base de PRODUCTION avec le rôle qsd_audit_ro (lecture seule) quand il est configuré ;
 // sinon avec la connexion de l'application (cas historique : preview branchée sur la production).
-const auditUrl = process.env.AUDIT_DATABASE_URL?.trim();
+const auditUrl = auditDatabaseUrl();
 const auditDb = auditUrl ? new PrismaClient({ datasourceUrl: withConnectTimeout(auditUrl), log: ["error"] }) : db;
 
 /**
@@ -254,8 +254,8 @@ function describeConnection() {
     }
   };
   return {
-    runtime: describe(process.env.DATABASE_APP_URL ?? process.env.DATABASE_URL),
-    runtimeRoleOverride: Boolean(process.env.DATABASE_APP_URL),
+    runtime: describe(resolveDatabaseUrls().runtime),
+    rolesManaged: process.env.DB_ROLES_MANAGED === "1",
     audit: auditUrl ? describe(auditUrl) : "connexion de l'application",
     vercelEnv: process.env.VERCEL_ENV ?? null,
     gitRef: process.env.VERCEL_GIT_COMMIT_REF ?? null,
@@ -269,7 +269,7 @@ function describeConnection() {
  */
 async function isolationProbe() {
   const runtimeDb = databaseName(process.env.DATABASE_URL);
-  if (!auditUrl) return { ok: false, reason: "AUDIT_DATABASE_URL absent : production non joignable en lecture seule" };
+  if (!auditUrl) return { ok: false, reason: "rôle d'audit non configuré (DB_ROLES_MANAGED) : production non joignable en lecture seule" };
   if (!runtimeDb || runtimeDb === PRODUCTION_DATABASE_NAME) return { ok: false, reason: `la preview tourne sur la base « ${runtimeDb} » : test d'écriture refusé` };
   const key = `isolation-probe-${Date.now()}`;
   await db.appSetting.create({ data: { key, value: { probe: true } } });

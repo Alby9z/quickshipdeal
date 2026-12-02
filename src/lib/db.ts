@@ -11,9 +11,9 @@ export function withConnectTimeout(url: string | undefined) {
 }
 
 // Connexions (lib/db-url.ts) :
-// - Preview avec PREVIEW_DATABASE_URL : base de preview dédiée, jamais celle de production ;
+// - Preview isolée (PREVIEW_DB_ISOLATED=1) : base neondb_preview, rôle qsd_preview, jamais la production ;
 // - sinon base Europe (intégration Neon, préfixe DATABASE_EU) ; à l'exécution, rôle limité
-//   DATABASE_APP_URL s'il est défini (docs/sql/role-application.sql). Les migrations du build
+//   qsd_app (DATABASE_APP_ROLE=qsd_app) ou DATABASE_APP_URL. Les migrations du build
 //   (scripts/vercel-build.sh) restent sur le rôle propriétaire.
 const urls = resolveDatabaseUrls();
 if (urls.owner) process.env.DATABASE_URL = withConnectTimeout(urls.owner);
