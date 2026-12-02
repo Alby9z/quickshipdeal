@@ -41,6 +41,8 @@ export type VariantInput = {
   stock: number | null;
   /** Photo propre à la variante (ex. variantImage CJ), null si absente. */
   imageUrl: string | null;
+  /** Prix effectif de la variante (promotions la concernant comprises), calculé par l'appelant. */
+  price?: { unitCents: number; compareAtCents: number | null; discountPercent: number | null };
 };
 export type ProductInput = {
   name: string;
@@ -167,13 +169,14 @@ export function buildProductOptions(p: ProductInput): ProductOptions {
 
   const variants: BuyVariant[] = items.map((it) => {
     const own = it.v.priceCents != null && it.v.priceCents !== p.price.unitCents;
+    const vp = it.v.price ?? (own && it.v.priceCents != null ? { unitCents: it.v.priceCents, compareAtCents: null, discountPercent: null } : p.price);
     return {
       id: it.v.id,
       label: axisKeys.map((k) => labelOf(k, opt(it.o, k))).join(" / "),
       options: it.o,
-      unitCents: own && it.v.priceCents != null ? it.v.priceCents : p.price.unitCents,
-      compareAtCents: own ? null : p.price.compareAtCents,
-      discountPercent: own ? null : p.price.discountPercent,
+      unitCents: vp.unitCents,
+      compareAtCents: vp.compareAtCents,
+      discountPercent: vp.discountPercent,
       availability: it.availability,
       available: !unavailable(it.availability),
       maxQty: maxQty(it.availability, it.v.stock),

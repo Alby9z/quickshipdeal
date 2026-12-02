@@ -1,3 +1,4 @@
+import { checkProductSalePrice } from "@/modules/promotions/service";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
@@ -63,9 +64,11 @@ export async function saveProduct(id: string | null, input: ProductFormData, act
       publishedAt: input.status === "PUBLISHED" ? (before?.publishedAt ?? new Date()) : before?.publishedAt ?? null,
     };
 
+    // Prix promo : uniquement une réduction réelle par rapport au prix le plus bas des 30 derniers jours.
+    const { saleReferenceCents } = await checkProductSalePrice(tx, before?.id ?? null, input.priceCents, input.salePriceCents ?? null, input.saleStartsAt ?? null);
     const saved = before
-      ? await tx.product.update({ where: { id: before.id }, data })
-      : await tx.product.create({ data });
+      ? await tx.product.update({ where: { id: before.id }, data: { ...data, saleReferenceCents } })
+      : await tx.product.create({ data: { ...data, saleReferenceCents } });
 
     // SEO
     if (before?.seoId) await tx.seoMetadata.update({ where: { id: before.seoId }, data: seoData });
