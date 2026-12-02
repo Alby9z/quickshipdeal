@@ -9,6 +9,7 @@ export const ADMIN_NAV: { group: string; items: { href: string; label: string; p
     { href: "/admin/produits", label: "Produits", perm: "product:read" },
     { href: "/admin/categories", label: "Catégories", perm: "category:write" },
     { href: "/admin/prix", label: "Prix", perm: "price:write" },
+    { href: "/admin/prix/revision", label: "Révision des prix", perm: "price:write" },
     { href: "/admin/stocks", label: "Stocks", perm: "inventory:write" },
     { href: "/admin/fournisseurs", label: "Fournisseurs", perm: "supplier:read" },
     { href: "/admin/synchronisations", label: "Synchronisations", perm: "supplier:read" },

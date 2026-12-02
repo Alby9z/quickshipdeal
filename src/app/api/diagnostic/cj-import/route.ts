@@ -15,6 +15,7 @@ import { DISCOVERY_TAG, countsByCategory, discoveryLog, logDiscoveryRun, runDisc
 import { CJ_TEXTS } from "@/modules/suppliers/cj-texts";
 import { refreshCategoryImages } from "@/modules/catalog/category-images";
 import { catalogAudit } from "@/modules/catalog/audit";
+import { computeRevisionRows, revisionCsv } from "@/modules/pricing/revision-service";
 import { applyEditorialPosts } from "@/modules/blog/editorial";
 
 /**
@@ -210,6 +211,14 @@ export async function GET(req: Request) {
       const results = await applyEditorialPosts({ publish: params.get("publish") === "1", refresh: params.get("refresh") === "1" });
       await audit({ action: "blog.editorial_apply", entityType: "BlogPost", entityId: "editorial", changes: { results } });
       return NextResponse.json({ ok: true, results });
+    }
+    if (action === "price-revision") {
+      // Lecture seule : tableau des prix proposés (majoration sur coût complet), aucun prix modifié.
+      const markupBps = Number(params.get("markup") ?? 1500);
+      const vatBps = Number(params.get("vat") ?? 2000);
+      const rows = await computeRevisionRows({ markupBps, vatBps }, { includeDrafts: params.get("drafts") === "1" });
+      if (params.get("format") === "csv") return new NextResponse(revisionCsv(rows), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+      return NextResponse.json({ ok: true, count: rows.length, rows });
     }
     if (action === "catalog-audit") {
       // Audit qualité de tout le catalogue publié (lecture seule).
