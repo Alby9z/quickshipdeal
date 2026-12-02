@@ -205,7 +205,8 @@ const CHECKS: Record<string, string> = {
   settings: `SELECT key, CASE WHEN key ILIKE '%secret%' OR key ILIKE '%token%' OR key ILIKE '%key%' THEN '[masqué]' ELSE left(value::text, 400) END AS value, "updatedAt"
              FROM "AppSetting" WHERE key NOT IN ('business') AND key NOT ILIKE '%secret%' AND key NOT ILIKE '%token%' ORDER BY 1`,
   integrationTokens: `SELECT provider, "accessTokenExpiresAt" < now() AS "accessExpired", "refreshTokenExpiresAt" < now() AS "refreshExpired",
-                        ("refreshToken" IS NOT NULL) AS "hasRefresh", "updatedAt" FROM "IntegrationToken"`,
+                        ("refreshToken" IS NOT NULL) AS "hasRefresh", ("accessToken" LIKE 'enc:v1:%') AS "accessEncrypted",
+                        ("refreshToken" IS NULL OR "refreshToken" LIKE 'enc:v1:%') AS "refreshEncrypted", "updatedAt" FROM "IntegrationToken"`,
   settingKeys: `SELECT key, "updatedAt" FROM "AppSetting" ORDER BY 1`,
   webhooks: `SELECT provider, count(*)::int AS n, max("processedAt") AS last FROM "ProcessedWebhookEvent" GROUP BY 1`,
   auditActions: `SELECT action, count(*)::int AS n, max("createdAt") AS last FROM "AuditLog" WHERE "createdAt" > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 60`,
