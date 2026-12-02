@@ -52,7 +52,13 @@ export async function applySupplierItem(tx: Tx, supplier: Supplier, item: Suppli
  * historique du coût, prix de vente recalculé seulement si la marge automatique est activée,
  * sinon alerte. Retourne le produit à jour (null s'il n'existe plus).
  */
-export async function updateLinkedProduct(tx: Tx, supplier: Supplier, productId: string, item: { costPriceCents?: number | null; availability?: AvailabilityStatus }) {
+export async function updateLinkedProduct(
+  tx: Tx,
+  supplier: Supplier,
+  productId: string,
+  item: { costPriceCents?: number | null; availability?: AvailabilityStatus },
+  opts: { silentIf?: (oldCents: number, newCents: number) => boolean } = {},
+) {
   const product = await tx.product.findUnique({ where: { id: productId } });
   if (!product) return null;
 
@@ -63,7 +69,7 @@ export async function updateLinkedProduct(tx: Tx, supplier: Supplier, productId:
     await tx.priceHistory.create({
       data: { productId: product.id, field: "costPriceCents", oldValueCents: product.costPriceCents, newValueCents: item.costPriceCents, source: "supplier_sync", reason: `Synchro ${supplier.name}` },
     });
-    {
+    if (!opts.silentIf?.(product.costPriceCents, item.costPriceCents)) {
       // Un prix de vente n'est JAMAIS modifié automatiquement par un changement de coût fournisseur :
       // l'exploitant est prévenu et décide (révision des prix validée dans l'administration).
       await notifyAdmins(

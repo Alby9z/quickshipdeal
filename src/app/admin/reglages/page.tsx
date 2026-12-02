@@ -46,7 +46,15 @@ export default async function Settings() {
               </Select>
             </Field>
             <Field label="Taux par défaut des nouveaux produits"><Select name="defaultVatRateBps" defaultValue={String(t.defaultVatRateBps)}><option value="2000">20 %</option><option value="1000">10 %</option><option value="550">5,5 %</option></Select></Field>
+            <Field label="Confirmation du changement de régime" hint="Uniquement pour changer de régime : tapez CONFIRMER après accord de votre comptable." className="sm:col-span-2">
+              <Input name="confirmVat" autoComplete="off" placeholder="CONFIRMER" />
+            </Field>
           </div>
+          {t.vatMode === "UNCONFIGURED" && (
+            <p className="mt-3 text-xs text-muted">
+              Scénario préparé : <strong>TVA collectée, taux 20 %</strong>, numéro {b.vatNumber ? <strong>{b.vatNumber}</strong> : "à renseigner"}. Le régime reste « Non choisi » tant qu&apos;il n&apos;est pas confirmé ici.
+            </p>
+          )}
         </AdminForm>
       </Panel>
       <Panel title="Informations légales de l'entreprise">

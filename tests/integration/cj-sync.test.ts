@@ -71,6 +71,33 @@ describe("synchronisation des produits CJ", () => {
     expect(await db.notification.count({ where: { type: "supplier_price_change" } })).toBe(1);
   });
 
+  it("historise chaque changement de coût d'une référence CJ, même si le coût du produit ne bouge pas", async () => {
+    const { productId } = await importCjProduct(supplierId, "PID-1", undefined, detail());
+    // Seule la variante L change de prix ; le prix CJ du produit (donc son coût) reste identique.
+    const r = await syncCjProducts({ fetchProduct: async () => detail({ variants: [detail().variants[0]!, { ...detail().variants[1]!, priceUsdCents: 1700 }] }) });
+    expect(r).toMatchObject({ status: "done", priceChanges: 1 });
+    const rows = await db.priceHistory.findMany({ where: { productId, source: "supplier_sync" } });
+    expect(rows.filter((h) => h.field === "costPriceCents" && h.variantId == null)).toHaveLength(0);
+    const sp = rows.filter((h) => h.field === "supplierCostCents");
+    expect(sp).toHaveLength(1);
+    expect(sp[0]).toMatchObject({ oldValueCents: 1350, newValueCents: 1530 });
+    expect(sp[0]!.reason).toContain("CJTEST001-L");
+  });
+
+  it("un simple changement de taux USD → EUR recalcule les coûts sans alerte par produit", async () => {
+    const { productId } = await importCjProduct(supplierId, "PID-1", undefined, detail());
+    await db.appSetting.update({ where: { key: "cj" }, data: { value: { usdToEurRate: 0.8, previousUsdToEurRate: 0.9, rateUpdatedAt: null } } });
+    await syncCjProducts({ fetchProduct: async () => detail() });
+    const p = await db.product.findUniqueOrThrow({ where: { id: productId } });
+    expect(p.costPriceCents).toBe(800);
+    expect(await db.notification.count({ where: { type: "supplier_price_change" } })).toBe(0);
+    expect(await db.priceHistory.count({ where: { productId, field: "costPriceCents", source: "supplier_sync" } })).toBeGreaterThan(0);
+    // Une vraie hausse CJ en même temps reste signalée.
+    await db.supplierProduct.updateMany({ data: { lastSyncedAt: new Date(0) } });
+    await syncCjProducts({ fetchProduct: async () => detail({ priceUsdCents: 1500 }) });
+    expect(await db.notification.count({ where: { type: "supplier_price_change" } })).toBe(1);
+  });
+
   it("marque une variante disparue chez CJ comme arrêtée", async () => {
     const { productId } = await importCjProduct(supplierId, "PID-1", undefined, detail());
     const r = await syncCjProducts({ fetchProduct: async () => detail({ variants: [detail().variants[0]!] }) });

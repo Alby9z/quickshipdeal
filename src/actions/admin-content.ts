@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { slugify } from "@/lib/utils";
 import { audit } from "@/modules/audit/service";
-import { businessSchema, taxSchema, storeSchema, securitySchema, setSetting, getSetting } from "@/modules/settings/service";
+import { businessSchema, taxSchema, storeSchema, securitySchema, setSetting, getSetting, vatModeChangeError } from "@/modules/settings/service";
 import { ROLES, type PermissionKey } from "@/modules/auth/permissions";
 import type { ContentStatus } from "@prisma/client";
 
@@ -104,8 +104,11 @@ export const saveBusinessSettingsAction = adminAction("settings:write", async (u
 
 export const saveTaxSettingsAction = adminAction("settings:write", async (user, f) => {
   const v = taxSchema.parse({ vatMode: str(f, "vatMode"), defaultVatRateBps: Number(str(f, "defaultVatRateBps") || 2000) });
+  const [current, business] = await Promise.all([getSetting("tax"), getSetting("business")]);
+  const refusal = vatModeChangeError(current.vatMode, v.vatMode, business.vatNumber, str(f, "confirmVat"));
+  if (refusal) throw new AppError(refusal);
   await setSetting("tax", v, user.id);
-  await audit({ actorId: user.id, action: "settings.tax", entityType: "AppSetting", entityId: "tax", changes: v });
+  await audit({ actorId: user.id, action: "settings.tax", entityType: "AppSetting", entityId: "tax", changes: { from: current, to: v } });
   return { message: "Fiscalité enregistrée", revalidate: ["/admin/reglages", "/admin", "/"] };
 });
 

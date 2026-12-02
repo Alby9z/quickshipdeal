@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { syncCjProducts } from "@/modules/suppliers/cj-sync";
 import { recheckPublishedBatch } from "@/modules/suppliers/cj-curated-import";
 import { notifyAdmins } from "@/modules/audit/service";
+import { refreshUsdToEurRate } from "@/modules/suppliers/fx-rate";
 
 /**
  * Synchronisation planifiée des produits CJ (prix d'achat, stocks, produits retirés), toutes les heures,
@@ -35,6 +36,9 @@ async function waitForDatabase() {
 
 export const POST = handleSchedule(async (meta) => {
   await waitForDatabase();
+  // Taux USD → EUR (BCE) avant la synchro ; en cas d'échec, le dernier taux enregistré reste utilisé.
+  const fx = await refreshUsdToEurRate().catch((e: Error) => ({ status: "error" as const, reason: e.message }));
+  if (fx.status !== "recent") logger.info({ schedule: meta.name, fx }, "Taux USD → EUR");
   const r = await syncCjProducts({ limit: 200, budgetMs: 190_000, minIntervalMs: 50 * 60_000 });
   logger.info({ schedule: meta.name, executionId: meta.executionId, ...r }, "Synchronisation CJ planifiée");
   const supplier = await db.supplier.findFirst({ where: { type: "CJDROPSHIPPING", deletedAt: null, isEnabled: true }, orderBy: { createdAt: "asc" }, select: { id: true } });

@@ -21,6 +21,7 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   BETTER_AUTH_SECRET: optional,
   BETTER_AUTH_URL: optional,
+  TOKEN_ENCRYPTION_KEY: optional,
   REDIS_URL: optional,
   STRIPE_SECRET_KEY: optional,
   STRIPE_WEBHOOK_SECRET: optional,
