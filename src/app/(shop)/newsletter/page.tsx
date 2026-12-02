@@ -11,7 +11,7 @@ export default async function Page() {
   return (
     <>
       <PageHeader eyebrow="Newsletter" title="Les bons plans, directement par e-mail" description="Nouveautés, promotions réelles et sélections de l'équipe. Pas plus d'un envoi par semaine." />
-      <div className="container-page mt-10 grid gap-8 lg:grid-cols-[1fr_1fr]">
+      <div className="container-page mt-10 grid grid-cols-1 gap-8 lg:grid-cols-2 [&>*]:min-w-0">
         <section className="rounded-3xl bg-night-900 p-6 text-white sm:p-10">
           <h2 className="text-2xl font-extrabold text-white">Inscription</h2>
           <p className="mb-6 mt-2 text-white/70">Vous recevrez un e-mail pour confirmer votre adresse : sans confirmation, aucun envoi.</p>

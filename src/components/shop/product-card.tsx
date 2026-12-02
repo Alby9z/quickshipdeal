@@ -35,7 +35,7 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex items-center justify-between gap-2 text-xs text-muted">
           <span className="truncate">{product.category?.name ?? "—"}</span>
-          {customerReference(product.sku) && <span className="shrink-0 font-mono">Réf. {customerReference(product.sku)}</span>}
+          {customerReference(product.sku) && <span className="min-w-0 truncate font-mono">Réf. {customerReference(product.sku)}</span>}
         </div>
         <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-night-900">
           <Link href={`/produit/${product.slug}`} className="hover:text-electric-500">{product.name}</Link>

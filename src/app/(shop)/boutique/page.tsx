@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       )}
       <CatalogView basePath="/boutique" searchParams={params} />
       <section className="container-page mt-16" aria-labelledby="nl-boutique">
-        <div className="grid items-center gap-6 rounded-3xl border border-line bg-white p-6 shadow-card md:grid-cols-2 sm:p-8">
+        <div className="grid grid-cols-1 items-center gap-6 rounded-3xl border border-line bg-white p-6 shadow-card md:grid-cols-2 sm:p-8 [&>*]:min-w-0">
           <div>
             <h2 id="nl-boutique" className="text-xl font-extrabold">Être prévenu des nouveautés et des offres</h2>
             <p className="mt-1 text-sm text-muted">Un e-mail au maximum par semaine, désinscription en un clic.</p>
