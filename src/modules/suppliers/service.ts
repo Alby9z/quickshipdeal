@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import type { AvailabilityStatus, Supplier } from "@prisma/client";
 import { db, type Tx } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { submitCjOrder } from "./cj-orders";
+import { CjApiError } from "@/integrations/cj/client";
 import { supplierAdapter, adapterStatus } from "@/integrations/suppliers";
 import type { SupplierCatalogItem } from "@/integrations/suppliers/adapter";
 import { notifyAdmins } from "@/modules/audit/service";
@@ -147,9 +149,23 @@ export async function placeSupplierOrders(orderId: string) {
   const cjHandled = new Set<string>();
   const cjItems = order.items.filter((i) => !i.supplierOrderRef && i.supplier?.type === "CJDROPSHIPPING" && i.supplier.isEnabled && !i.supplierStatus?.startsWith("CJ_"));
   const cjSupplier = cjItems[0]?.supplier;
-  if (cjSupplier && supplierAdapter("CJDROPSHIPPING").configured()) {
+  // Verrou en base : deux exécutions simultanées (webhook rejoué, relance manuelle) ne peuvent pas
+  // transmettre deux fois la même commande. Seule l'exécution qui pose le statut « en cours » continue.
+  const CLAIM = `CJ_TRANSMISSION_EN_COURS ${randomUUID()}`;
+  const claimed =
+    cjSupplier && supplierAdapter("CJDROPSHIPPING").configured()
+      ? (await db.orderItem.updateMany({ where: { id: { in: cjItems.map((i) => i.id) }, supplierOrderRef: null, OR: [{ supplierStatus: null }, { NOT: { supplierStatus: { startsWith: "CJ_" } } }] }, data: { supplierStatus: CLAIM } })).count === cjItems.length
+      : false;
+  const release = (status: string | null) => db.orderItem.updateMany({ where: { id: { in: cjItems.map((i) => i.id) }, supplierStatus: CLAIM }, data: { supplierStatus: status } });
+  if (cjSupplier && !claimed && cjItems.length && supplierAdapter("CJDROPSHIPPING").configured()) {
+    // Une autre exécution transmet déjà ces lignes : on n'y touche pas (on ne libère que notre propre verrou).
+    for (const i of cjItems) cjHandled.add(i.id);
+    await release(null);
+  }
+  if (cjSupplier && claimed) {
     try {
       const res = await submitCjOrder(cjSupplier, order, cjItems);
+      if (!res) await release(null);
       if (res) {
         for (const i of cjItems) cjHandled.add(i.id);
         if (res.mode === "sandbox") {
@@ -163,6 +179,15 @@ export async function placeSupplierOrders(orderId: string) {
         }
       }
     } catch (e) {
+      // Refus explicite de CJ (code d'erreur) : rien n'a été créé, la ligne passe en transmission manuelle.
+      // Sans réponse (délai, réseau) : la commande a pu être créée chez CJ. On ne retente jamais
+      // automatiquement, pour ne pas la créer deux fois : à vérifier sur MyCJ.
+      const refused = e instanceof CjApiError && e.code !== undefined;
+      if (refused) await release(null);
+      else {
+        await release("CJ_A_VERIFIER_SUR_MYCJ");
+        for (const i of cjItems) cjHandled.add(i.id);
+      }
       logger.error({ orderId: order.id, code: (e as { code?: number }).code }, "Transmission CJ en échec");
       await notifyAdmins({ level: "error", type: "supplier_order_failed", title: `Commande ${order.number} : échec de la transmission à CJ`, body: (e as Error).message, link: `/admin/commandes/${order.id}` });
     }
