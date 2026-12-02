@@ -98,7 +98,7 @@ const FINGERPRINT: Record<string, string> = {
   tables: `SELECT c.relname AS t,
       md5(coalesce((SELECT string_agg(column_name || ':' || udt_name || ':' || is_nullable || ':' || coalesce(column_default, ''), '|' ORDER BY column_name)
                     FROM information_schema.columns WHERE table_schema = 'public' AND table_name = c.relname), '')) AS cols,
-      md5(coalesce((SELECT string_agg(conname || ':' || pg_get_constraintdef(oid), '|' ORDER BY conname) FROM pg_constraint WHERE conrelid = c.oid), '')) AS cons,
+      md5(coalesce((SELECT string_agg(conname || ':' || pg_get_constraintdef(oid), '|' ORDER BY conname) FROM pg_constraint WHERE conrelid = c.oid AND contype <> 'n'), '')) AS cons,
       md5(coalesce((SELECT string_agg(indexname || ':' || indexdef, '|' ORDER BY indexname) FROM pg_indexes WHERE schemaname = 'public' AND tablename = c.relname), '')) AS idx
     FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' ORDER BY 1`,
   enums: `SELECT t.typname AS name, md5(string_agg(e.enumlabel, '|' ORDER BY e.enumsortorder)) AS labels
