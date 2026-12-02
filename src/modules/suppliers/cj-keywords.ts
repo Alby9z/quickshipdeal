@@ -56,5 +56,5 @@ export const DEFAULT_CJ_KEYWORDS: Record<string, string[]> = {
   "bricolage-outillage-a-main": ["precision screwdriver", "hex key set", "stud finder magnetic", "screwdriver set", "tool kit", "multi tool", "pliers", "wrench set", "utility knife"],
   "bricolage-mesure-et-precision": ["measuring tape digital", "feeler gauge", "contour gauge", "tape measure", "carpenter square", "digital caliper", "laser distance meter", "spirit level", "angle finder"],
   "bricolage-lampes-torches": ["keychain flashlight", "pen light", "camping headlamp", "flashlight", "led headlamp rechargeable", "work light", "rechargeable torch", "magnetic work light"],
-  "bricolage-organisation-atelier": ["parts organizer", "magnetic parts tray", "tool wall rack", "tool organizer", "tool bag", "screw organizer box", "pegboard hooks", "drawer organizer tray"],
+  "bricolage-organisation-atelier": ["parts organizer", "magnetic parts tray", "tool wall rack", "tool organizer", "tool bag", "screw organizer box", "pegboard hooks", "small parts storage box"],
 };
