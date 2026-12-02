@@ -1,6 +1,13 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { PrismaClient } from "@prisma/client";
+import { db, withConnectTimeout } from "@/lib/db";
+import { databaseName, PRODUCTION_DATABASE_NAME } from "@/lib/db-url";
+
+// Lecture de la base de PRODUCTION avec le rôle qsd_audit_ro (lecture seule) quand il est configuré ;
+// sinon avec la connexion de l'application (cas historique : preview branchée sur la production).
+const auditUrl = process.env.AUDIT_DATABASE_URL?.trim();
+const auditDb = auditUrl ? new PrismaClient({ datasourceUrl: withConnectTimeout(auditUrl), log: ["error"] }) : db;
 
 /**
  * Audit de la base en LECTURE SEULE (schéma, migrations, rôles, privilèges, volumes, cohérence).
@@ -206,7 +213,7 @@ const CHECKS: Record<string, string> = {
 
 async function runAll(queries: Record<string, string>) {
   const out: Record<string, unknown> = {};
-  await db.$transaction(
+  await auditDb.$transaction(
     async (tx) => {
       await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
       for (const [name, sql] of Object.entries(queries)) {
@@ -248,8 +255,50 @@ function describeConnection() {
   return {
     runtime: describe(process.env.DATABASE_APP_URL ?? process.env.DATABASE_URL),
     runtimeRoleOverride: Boolean(process.env.DATABASE_APP_URL),
+    audit: auditUrl ? describe(auditUrl) : "connexion de l'application",
     vercelEnv: process.env.VERCEL_ENV ?? null,
     gitRef: process.env.VERCEL_GIT_COMMIT_REF ?? null,
+  };
+}
+
+/**
+ * Preuve d'isolation : écrit un marqueur dans la base de la PREVIEW, puis vérifie avec le rôle
+ * d'audit (lecture seule, base de production) que la production ne le voit pas et refuse l'écriture.
+ * Ne s'exécute que si la preview tourne sur une base qui n'est PAS celle de production.
+ */
+async function isolationProbe() {
+  const runtimeDb = databaseName(process.env.DATABASE_URL);
+  if (!auditUrl) return { ok: false, reason: "AUDIT_DATABASE_URL absent : production non joignable en lecture seule" };
+  if (!runtimeDb || runtimeDb === PRODUCTION_DATABASE_NAME) return { ok: false, reason: `la preview tourne sur la base « ${runtimeDb} » : test d'écriture refusé` };
+  const key = `isolation-probe-${Date.now()}`;
+  await db.appSetting.create({ data: { key, value: { probe: true } } });
+  const seenInPreview = (await db.appSetting.count({ where: { key } })) === 1;
+  const prod = await auditDb.$queryRawUnsafe<{ n: number; db: string; usr: string }[]>(
+    `SELECT (SELECT count(*)::int FROM "AppSetting" WHERE key = $1) AS n, current_database() AS db, current_user AS usr`,
+    key,
+  );
+  let prodWrite: string;
+  try {
+    await auditDb.$executeRawUnsafe(`INSERT INTO "AppSetting" (key, value, "updatedAt") VALUES ($1, '{}'::jsonb, now())`, key);
+    prodWrite = "ÉCHEC : écriture acceptée en production";
+  } catch (e) {
+    prodWrite = `refusée (${(e as Error).message.split("\n").pop()?.slice(0, 120)})`;
+  }
+  // Le rôle de la preview n'a aucun droit sur les tables de production.
+  const previewRole = (await db.$queryRawUnsafe<{ usr: string }[]>(`SELECT current_user AS usr`))[0]?.usr ?? "";
+  const rights = await auditDb.$queryRawUnsafe<{ tables: number; readable: number; writable: number }[]>(
+    `SELECT count(*)::int AS tables,
+            count(*) FILTER (WHERE has_table_privilege($1, c.oid, 'SELECT'))::int AS readable,
+            count(*) FILTER (WHERE has_table_privilege($1, c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE'))::int AS writable
+     FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'`,
+    previewRole,
+  );
+  await db.appSetting.delete({ where: { key } });
+  const p = prod[0];
+  return {
+    ok: seenInPreview && p?.n === 0 && prodWrite.startsWith("refusée") && rights[0]?.readable === 0 && rights[0]?.writable === 0,
+    preview: { database: runtimeDb, role: previewRole, markerWritten: seenInPreview, markerRemoved: true },
+    production: { database: p?.db, auditRole: p?.usr, markerVisible: p?.n, writeAttempt: prodWrite, previewRoleRights: rights[0] },
   };
 }
 
@@ -258,6 +307,13 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   if (!authorized(params.get("key"))) return new NextResponse("Not found", { status: 404 });
   const part = params.get("part") ?? "schema";
+  if (part === "isolation") {
+    try {
+      return NextResponse.json({ part, generatedAt: new Date().toISOString(), connection: describeConnection(), ...(await isolationProbe()) });
+    } catch (e) {
+      return NextResponse.json({ ok: false, error: (e as Error).message.slice(-400) }, { status: 500 });
+    }
+  }
   const only = params.get("only")?.split(",");
   const base = part === "checks" ? CHECKS : part === "fingerprint" ? FINGERPRINT : SECTIONS;
   const queries = only ? Object.fromEntries(Object.entries(base).filter(([k]) => only.includes(k))) : base;

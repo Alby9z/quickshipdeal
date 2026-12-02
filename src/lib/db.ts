@@ -1,8 +1,5 @@
 import { PrismaClient } from "@prisma/client";
-
-// Base Europe connectée avec le préfixe DATABASE_EU (intégration Neon) : prioritaire.
-const euUrl = process.env.DATABASE_EU_DATABASE_URL ?? process.env.DATABASE_EU_URL;
-if (euUrl) process.env.DATABASE_URL = euUrl;
+import { resolveDatabaseUrls } from "./db-url";
 
 // Neon met la base en veille quand le site est calme : le réveil peut dépasser les 5 s
 // d'attente par défaut de Prisma. On laisse 15 s, sauf si l'URL fixe déjà sa propre valeur.
@@ -12,12 +9,15 @@ export function withConnectTimeout(url: string | undefined) {
   }
   return url;
 }
-if (process.env.DATABASE_URL) process.env.DATABASE_URL = withConnectTimeout(process.env.DATABASE_URL);
 
-// Rôle d'exécution limité (docs/sql/role-application.sql) : si DATABASE_APP_URL est défini,
-// l'application lit et écrit avec ce rôle, sans droit sur le schéma. Les migrations du build
-// (scripts/vercel-build.sh, prisma migrate) restent sur le rôle propriétaire via DATABASE_URL.
-const runtimeUrl = withConnectTimeout(process.env.DATABASE_APP_URL);
+// Connexions (lib/db-url.ts) :
+// - Preview avec PREVIEW_DATABASE_URL : base de preview dédiée, jamais celle de production ;
+// - sinon base Europe (intégration Neon, préfixe DATABASE_EU) ; à l'exécution, rôle limité
+//   DATABASE_APP_URL s'il est défini (docs/sql/role-application.sql). Les migrations du build
+//   (scripts/vercel-build.sh) restent sur le rôle propriétaire.
+const urls = resolveDatabaseUrls();
+if (urls.owner) process.env.DATABASE_URL = withConnectTimeout(urls.owner);
+const runtimeUrl = urls.runtime && urls.runtime !== urls.owner ? withConnectTimeout(urls.runtime) : undefined;
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 

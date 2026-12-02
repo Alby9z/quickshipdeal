@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveDatabaseUrls } from "./db-url";
 
 /**
  * Variables d'environnement validées au démarrage.
@@ -12,8 +13,9 @@ const optional = z
 
 // Base Europe (intégration Neon, préfixe DATABASE_EU) : prioritaire, et suffit
 // même si DATABASE_URL a disparu après suppression de l'ancienne base.
-const euDatabaseUrl = process.env.DATABASE_EU_DATABASE_URL ?? process.env.DATABASE_EU_URL;
-if (euDatabaseUrl) process.env.DATABASE_URL = euDatabaseUrl;
+// Preview isolée (PREVIEW_DATABASE_URL) : sa propre base, jamais celle de production (voir lib/db-url.ts).
+const resolvedDb = resolveDatabaseUrls();
+if (resolvedDb.owner) process.env.DATABASE_URL = resolvedDb.owner;
 
 const schema = z.object({
   APP_ENV: z.enum(["development", "preview", "production", "test"]).default("development"),
