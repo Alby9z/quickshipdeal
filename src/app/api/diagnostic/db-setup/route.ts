@@ -60,11 +60,13 @@ function productionStatements(v: Record<(typeof ROLES)[number], string>) {
   ];
 }
 
-export async function POST(req: Request) {
+// GET : seul verbe disponible pour l'appeler depuis l'outil de déploiement. Les empreintes SCRAM de mots de
+// passe aléatoires de 256 bits ne permettent pas de retrouver ces mots de passe.
+export async function GET(req: Request) {
   if (process.env.VERCEL_ENV !== "preview") return new NextResponse("Not found", { status: 404 });
-  if (!authorized(new URL(req.url).searchParams.get("key"))) return new NextResponse("Not found", { status: 404 });
-  const body = (await req.json().catch(() => null)) as { verifiers?: Record<string, string> } | null;
-  const v = body?.verifiers ?? {};
+  const params = new URL(req.url).searchParams;
+  if (!authorized(params.get("key"))) return new NextResponse("Not found", { status: 404 });
+  const v: Record<string, string> = Object.fromEntries(ROLES.map((r) => [r, params.get(r) ?? ""]));
   for (const r of ROLES) if (!SCRAM.test(v[r] ?? "")) return NextResponse.json({ ok: false, error: `empreinte SCRAM invalide pour ${r}` }, { status: 400 });
 
   // Connexion propriétaire à la base de PRODUCTION (variables de l'intégration Neon), jamais affichée.
