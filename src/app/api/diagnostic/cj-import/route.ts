@@ -15,7 +15,8 @@ import { DISCOVERY_TAG, countsByCategory, discoveryLog, logDiscoveryRun, runDisc
 import { CJ_TEXTS } from "@/modules/suppliers/cj-texts";
 import { refreshCategoryImages } from "@/modules/catalog/category-images";
 import { catalogAudit } from "@/modules/catalog/audit";
-import { computeRevisionRows, revisionCsv } from "@/modules/pricing/revision-service";
+import { engineToMaster, runPricingEngine } from "@/modules/pricing/revision-service";
+import { masterCsv, masterSummary, summaryCsv } from "@/modules/pricing/master-export";
 import { applyEditorialPosts } from "@/modules/blog/editorial";
 
 /**
@@ -211,9 +212,14 @@ export async function GET(req: Request) {
       // Lecture seule : tableau des prix proposés (majoration sur coût complet), aucun prix modifié.
       const markupBps = Number(params.get("markup") ?? 1500);
       const vatBps = Number(params.get("vat") ?? 2000);
-      const rows = await computeRevisionRows({ markupBps, vatBps }, { includeDrafts: params.get("drafts") === "1" });
-      if (params.get("format") === "csv") return new NextResponse(revisionCsv(rows), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
-      return NextResponse.json({ ok: true, count: rows.length, rows });
+      const altVatBps = vatBps === 0 ? 2000 : 0;
+      // Une seule lecture : inventaire et tableau maître (produits + variantes) issus du même instantané.
+      const { lines, inventory } = await runPricingEngine({ markupBps, vatBps, altVatBps }, { statuses: params.get("drafts") === "1" ? ["PUBLISHED", "DRAFT"] : ["PUBLISHED"] });
+      const rows = lines.map(engineToMaster);
+      const p = { markupBps, vatBps, altVatBps };
+      if (params.get("format") === "csv") return new NextResponse(masterCsv(rows, p), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+      if (params.get("format") === "resume") return new NextResponse(summaryCsv(masterSummary(rows, p), p), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+      return NextResponse.json({ ok: true, inventory, summary: masterSummary(rows, p) });
     }
     if (action === "catalog-audit") {
       // Audit qualité de tout le catalogue publié (lecture seule).

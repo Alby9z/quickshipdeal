@@ -84,29 +84,46 @@ export function proposePrice(costCents: number | null, freightCents: number | nu
   return price;
 }
 
-export type Reliability = "fiable" | "moyenne" | "faible";
+export type Reliability = "fiable" | "moyenne" | "a_verifier";
+export const RELIABILITY_LABEL: Record<Reliability, string> = { fiable: "Fiable", moyenne: "Moyenne", a_verifier: "À vérifier" };
+
+/** Ancienneté maximale d'un coût CJ synchronisé : au-delà, il n'est plus considéré comme un prix actuel. */
+export const COST_STALE_DAYS = 3;
+export const COST_UNRELIABLE_DAYS = 14;
+export const FREIGHT_STALE_DAYS = 30;
 
 export type ReliabilityInput = {
   costCents: number | null;
   freightCents: number | null;
-  /** Date de la dernière synchronisation du coût CJ. */
+  /** Date de la dernière synchronisation du coût CJ (null = jamais synchronisé). */
   costSyncedAt: Date | null;
   /** Date d'estimation du transport CJ. */
   freightAt: Date | null;
+  /** Le produit n'est rattaché à aucune référence CJ. */
+  noSupplierRef?: boolean;
   /** Des variantes actives n'ont pas de coût connu. */
   variantCostMissing?: boolean;
+  /** Variante ou produit signalé épuisé / retiré chez CJ. */
+  unavailable?: boolean;
 };
 
-/** Fiabilité des données et liste des manques, pour le tableau de validation. */
+/**
+ * Fiabilité des données et liste des problèmes. « À vérifier » = données insuffisantes : aucun prix n'est proposé.
+ * Une valeur ancienne n'est jamais traitée comme un prix actuel : sa date est contrôlée.
+ */
 export function reliability(d: ReliabilityInput, now = new Date()): { level: Reliability; issues: string[] } {
   const issues: string[] = [];
   const days = (x: Date | null) => (x ? (now.getTime() - x.getTime()) / 86_400_000 : Infinity);
+  if (d.noSupplierRef) issues.push("Aucune référence CJ rattachée");
   if (!d.costCents) issues.push("Prix d'achat CJ inconnu");
   if (d.freightCents == null) issues.push("Transport CJ vers la France inconnu");
-  if (issues.length) return { level: "faible", issues };
+  if (d.costCents && d.costSyncedAt == null && !d.noSupplierRef) issues.push("Coût CJ jamais synchronisé");
+  else if (d.costCents && !d.noSupplierRef && days(d.costSyncedAt) > COST_UNRELIABLE_DAYS) issues.push(`Coût CJ non synchronisé depuis plus de ${COST_UNRELIABLE_DAYS} jours`);
+  if (issues.length) return { level: "a_verifier", issues };
   if (d.variantCostMissing) issues.push("Coût d'une variante inconnu (coût du produit utilisé)");
-  if (days(d.costSyncedAt) > 3) issues.push("Coût CJ non synchronisé depuis plus de 3 jours");
-  if (days(d.freightAt) > 30) issues.push("Transport estimé il y a plus de 30 jours");
+  if (days(d.costSyncedAt) > COST_STALE_DAYS) issues.push(`Coût CJ synchronisé il y a plus de ${COST_STALE_DAYS} jours`);
+  if (days(d.freightAt) > FREIGHT_STALE_DAYS) issues.push(`Transport estimé il y a plus de ${FREIGHT_STALE_DAYS} jours`);
+  if (d.unavailable) issues.push("Épuisé ou retiré chez CJ");
   return { level: issues.length ? "moyenne" : "fiable", issues };
 }
 

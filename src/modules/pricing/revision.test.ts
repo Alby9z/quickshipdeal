@@ -56,16 +56,22 @@ describe("proposePrice — majoration de 15 % sur le coût complet", () => {
 
 describe("reliability", () => {
   const now = new Date("2026-12-02T10:00:00Z");
+  it("une valeur ancienne ou jamais synchronisée n'est pas un prix actuel : à vérifier", () => {
+    const old = new Date("2026-10-01T00:00:00Z");
+    expect(reliability({ costCents: 500, freightCents: 300, costSyncedAt: old, freightAt: now }, now).level).toBe("a_verifier");
+    expect(reliability({ costCents: 500, freightCents: 300, costSyncedAt: null, freightAt: now }, now).issues).toContain("Coût CJ jamais synchronisé");
+    expect(reliability({ costCents: 500, freightCents: 300, costSyncedAt: null, freightAt: now, noSupplierRef: true }, now).issues).toEqual(["Aucune référence CJ rattachée"]);
+  });
   it("signale les coûts manquants", () => {
-    expect(reliability({ costCents: null, freightCents: 300, costSyncedAt: now, freightAt: now }, now)).toEqual({ level: "faible", issues: ["Prix d'achat CJ inconnu"] });
-    expect(reliability({ costCents: 500, freightCents: null, costSyncedAt: now, freightAt: now }, now).level).toBe("faible");
+    expect(reliability({ costCents: null, freightCents: 300, costSyncedAt: now, freightAt: now }, now)).toEqual({ level: "a_verifier", issues: ["Prix d'achat CJ inconnu"] });
+    expect(reliability({ costCents: 500, freightCents: null, costSyncedAt: now, freightAt: now }, now).level).toBe("a_verifier");
   });
   it("données récentes et complètes = fiable", () => {
     expect(reliability({ costCents: 500, freightCents: 300, costSyncedAt: now, freightAt: now }, now)).toEqual({ level: "fiable", issues: [] });
   });
   it("données anciennes ou variante sans coût = moyenne", () => {
-    const old = new Date("2026-10-01T00:00:00Z");
-    expect(reliability({ costCents: 500, freightCents: 300, costSyncedAt: old, freightAt: now }, now).level).toBe("moyenne");
+    const fiveDays = new Date("2026-11-27T10:00:00Z");
+    expect(reliability({ costCents: 500, freightCents: 300, costSyncedAt: fiveDays, freightAt: now }, now).level).toBe("moyenne");
     expect(reliability({ costCents: 500, freightCents: 300, costSyncedAt: now, freightAt: now, variantCostMissing: true }, now).level).toBe("moyenne");
   });
 });

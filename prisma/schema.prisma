@@ -480,6 +480,12 @@ model SupplierProduct {
   rawData           Json?
   lastSyncedAt      DateTime?
   lastPriceChangeAt DateTime?
+  /// Transport fournisseur vers la France (1 exemplaire, variante la plus lourde du produit), HT en centimes.
+  freightCents      Int?
+  /// Méthode d'expédition retenue (ex. « CJPacket Ordinary »).
+  freightMethod     String?
+  /// Date du dernier calcul du transport chez le fournisseur.
+  freightCheckedAt  DateTime?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -1241,6 +1247,9 @@ model PriceRevision {
   status         String              @default("draft") // draft | applied | rolled_back
   markupBps      Int // majoration visée sur le coût complet (1500 = +15 %)
   vatBps         Int // TVA retenue pour le calcul (2000 = 20 %)
+  altVatBps      Int? // scénario simulé en parallèle (0 = franchise en base, 2000 = TVA 20 %)
+  /// Inventaire du catalogue au moment de la génération (même lecture que les lignes).
+  inventory      Json?
   extraCents     Int                 @default(0)
   note           String?
   createdById    String?
@@ -1259,16 +1268,32 @@ model PriceRevisionLine {
   productId                String
   variantId                String? // null = prix du produit
   name                     String
+  category                 String?
+  productStatus            String?
+  sku                      String?
+  cjProductId              String? // pid CJ
+  cjVariantId              String? // vid CJ
+  stock                    Int?
+  availability             String?
+  syncedAt                 DateTime? // dernière synchronisation du coût CJ
+  freightMethod            String?
+  freightCheckedAt         DateTime?
+  inheritsPrice            Boolean       @default(false) // variante sans prix propre (suit le produit)
   costCents                Int?
   freightCents             Int?
   feeCents                 Int?
   fullCostCents            Int?
   currentPriceCents        Int // prix en vigueur à la génération (null de variante = prix du produit)
   currentVariantPriceCents Int? // valeur brute de la variante (pour retour arrière exact)
-  proposedPriceCents       Int?
+  proposedPriceCents       Int? // prix retenu (calculé ou modifié à la main)
+  computedPriceCents       Int? // prix calculé par le moteur
+  editedAt                 DateTime?
+  editedById               String?
   netMarginCents           Int?
   currentMarginCents       Int?
-  reliability              String // fiable | moyenne | faible
+  altProposedPriceCents    Int? // scénario TVA simulé (altVatBps)
+  altMarginCents           Int?
+  reliability              String // fiable | moyenne | a_verifier
   issues                   String[]      @default([])
   selected                 Boolean       @default(true)
   appliedAt                DateTime?

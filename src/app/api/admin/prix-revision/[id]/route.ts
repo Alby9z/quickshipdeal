@@ -1,28 +1,35 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { assertPermission } from "@/modules/auth/session";
+import { lineToMaster } from "@/modules/pricing/revision-service";
+import { masterCsv, masterSummary, summaryCsv } from "@/modules/pricing/master-export";
 
 export const dynamic = "force-dynamic";
 
-const e = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
-const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
-
-/** Export CSV (Excel FR) d'une proposition de révision des prix. */
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+/**
+ * Tableau tarifaire maître d'une version de proposition (CSV Excel FR, séparateur « ; »).
+ * `?vue=resume` : statistiques globales de la même version.
+ */
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await assertPermission("price:write");
   } catch {
     return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
   }
   const { id } = await params;
-  const lines = await db.priceRevisionLine.findMany({ where: { revisionId: id }, orderBy: [{ name: "asc" }] });
-  const head = ["Produit / variante", "Prix CJ HT (€)", "Livraison CJ (€)", "Frais paiement (€)", "Coût complet estimé (€)", "Prix actuel TTC (€)", "Prix proposé TTC (€)", "Variation (%)", "Marge nette actuelle (€)", "Marge nette proposée (€)", "Fiabilité", "Manques", "Sélectionné", "Appliqué le"];
-  const rows = lines.map((l) => [
-    q(l.name), e(l.costCents), e(l.freightCents), e(l.feeCents), e(l.fullCostCents), e(l.currentPriceCents), e(l.proposedPriceCents),
-    l.proposedPriceCents != null && l.currentPriceCents > 0 ? (((l.proposedPriceCents - l.currentPriceCents) / l.currentPriceCents) * 100).toFixed(1).replace(".", ",") : "",
-    e(l.currentMarginCents), e(l.netMarginCents), l.reliability, q(l.issues.join(" ; ")), l.selected ? "oui" : "non", l.appliedAt?.toISOString() ?? "",
-  ].join(";"));
-  return new NextResponse("﻿" + [head.join(";"), ...rows].join("\n"), {
-    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="revision-prix-${id}.csv"`, "Cache-Control": "no-store" },
+  const revision = await db.priceRevision.findUnique({ where: { id } });
+  if (!revision) return NextResponse.json({ error: "Version introuvable" }, { status: 404 });
+  // Ordre stable : produit (nom puis identifiant), ligne produit avant ses variantes.
+  const lines = await db.priceRevisionLine.findMany({ where: { revisionId: id }, orderBy: [{ name: "asc" }, { productId: "asc" }, { variantId: { sort: "asc", nulls: "first" } }] });
+  const rows = lines.map(lineToMaster);
+  const p = { vatBps: revision.vatBps, altVatBps: revision.altVatBps, extraCents: revision.extraCents, markupBps: revision.markupBps };
+  const stamp = revision.createdAt.toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  const resume = new URL(req.url).searchParams.get("vue") === "resume";
+  const inv = revision.inventory as { total?: number; deleted?: number; archived?: number; visibleInShop?: number } | null;
+  const body = resume
+    ? summaryCsv(masterSummary(rows, p), p, [["Version", revision.id], ["Générée le", revision.createdAt.toISOString()], ...(inv ? ([["Produits en base (supprimés compris)", inv.total ?? ""], ["Visibles en boutique", inv.visibleInShop ?? ""], ["Archivés", inv.archived ?? ""], ["Supprimés", inv.deleted ?? ""]] as [string, string | number][]) : [])])
+    : masterCsv(rows, p);
+  return new NextResponse(body, {
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="tableau-prix-${resume ? "resume-" : ""}${stamp}-${id}.csv"`, "Cache-Control": "no-store" },
   });
 }
