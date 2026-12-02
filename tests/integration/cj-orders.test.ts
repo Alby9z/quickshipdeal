@@ -101,4 +101,32 @@ describe("transmission des commandes à CJ", () => {
     expect(item).toMatchObject({ supplierOrderRef: null, supplierStatus: "A_TRANSMETTRE_MANUELLEMENT" });
     expect(await db.notification.count({ where: { type: "supplier_order_failed" } })).toBe(1);
   });
+
+  it("deux exécutions simultanées ne transmettent qu'une seule commande à CJ", async () => {
+    await setMode("live_unpaid");
+    const order = await paidCjOrder();
+    mockCj();
+    await Promise.all([placeSupplierOrders(order.id), placeSupplierOrders(order.id), placeSupplierOrders(order.id)]);
+    expect(calls.filter((c) => c.path === "/shopping/order/createOrderV2")).toHaveLength(1);
+    const item = await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
+    expect(item.supplierOrderRef).toBe("CJ-ORDER-1");
+  });
+
+  it("sans réponse de CJ (délai), jamais de nouvelle tentative automatique : à vérifier sur MyCJ", async () => {
+    await setMode("live_unpaid");
+    const order = await paidCjOrder();
+    vi.stubGlobal("fetch", async (input: URL | string) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/getAccessToken")) return ok({ accessToken: "tok", accessTokenExpiryDate: new Date(Date.now() + 86_400_000).toISOString() });
+      if (path.endsWith("/freightCalculate")) return ok([{ logisticName: "CJPacket", logisticPrice: 4 }]);
+      throw new TypeError("fetch failed");
+    });
+    await placeSupplierOrders(order.id);
+    const item = await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
+    expect(item.supplierStatus).toBe("CJ_A_VERIFIER_SUR_MYCJ");
+    mockCj();
+    calls = [];
+    await placeSupplierOrders(order.id);
+    expect(calls.filter((c) => c.path === "/shopping/order/createOrderV2")).toHaveLength(0);
+  });
 });

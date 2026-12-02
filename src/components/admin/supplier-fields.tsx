@@ -27,7 +27,7 @@ export function SupplierFields({ s }: { s?: Supplier }) {
       <Field label="Informations de livraison" className="sm:col-span-2"><Textarea name="shippingInfo" defaultValue={s?.shippingInfo ?? ""} className="min-h-16" /></Field>
       <Field label="Notes internes" className="sm:col-span-2"><Textarea name="notes" defaultValue={s?.notes ?? ""} className="min-h-16" /></Field>
       <Checkbox name="isEnabled" label="Fournisseur actif" defaultChecked={s?.isEnabled ?? false} />
-      <Checkbox name="autoApplyMargin" label="Appliquer automatiquement la règle de marge au prix de vente lors des synchronisations" defaultChecked={s?.autoApplyMargin ?? false} />
+      <p className="text-xs text-muted sm:col-span-2">La règle de marge sert à proposer un prix à l&apos;import. Une synchronisation ne modifie jamais le prix de vente : un changement de coût est signalé, et les prix ne changent qu&apos;après validation dans Révision des prix.</p>
     </div>
   );
 }

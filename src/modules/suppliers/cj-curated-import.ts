@@ -64,6 +64,19 @@ export async function cheapestFreightToFrance(vid: string): Promise<Freight | nu
 }
 
 /**
+ * Enregistre le transport CJ calculé sur les fiches fournisseur du produit (montant, méthode, date),
+ * pour que le moteur de prix lise une valeur datée plutôt qu'une estimation ancienne.
+ * Sans effet sur une base qui n'a pas encore les colonnes (prévisualisation).
+ */
+export async function recordFreight(productId: string, freightCents: number, method: string) {
+  try {
+    await db.supplierProduct.updateMany({ where: { productId }, data: { freightCents, freightMethod: method, freightCheckedAt: new Date() } });
+  } catch {
+    /* colonnes absentes : le journal d'audit reste la source */
+  }
+}
+
+/**
  * Marge nette estimée (centimes) pour 1 article commandé seul :
  * (prix + frais de port payés par le client) HT − coût − transport CJ − frais de paiement.
  */
@@ -86,7 +99,7 @@ export function heaviestVariant<T extends { vid: string; weightGrams?: number | 
 }
 
 export type CuratedOutcome =
-  | { pid: string; status: "imported"; productId: string; name: string; category: string; priceCents: number; costCents: number; freightCents: number; marginCents: number; variants: number; images: number }
+  | { pid: string; status: "imported"; productId: string; name: string; category: string; priceCents: number; costCents: number; freightCents: number; logisticName?: string; marginCents: number; variants: number; images: number }
   | { pid: string; status: "skipped"; reason: string }
   | { pid: string; status: "error"; reason: string };
 
@@ -159,9 +172,10 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
     },
     select: { id: true, priceCents: true, costPriceCents: true, _count: { select: { images: true } } },
   });
+  await recordFreight(product.id, freightCents, freight.logisticName);
   return {
     pid: entry.pid, status: "imported", productId: product.id, name: entry.name, category: entry.category,
-    priceCents: product.priceCents, costCents: product.costPriceCents ?? 0, freightCents, marginCents: worst.margin, variants: r.variants, images: product._count.images,
+    priceCents: product.priceCents, costCents: product.costPriceCents ?? 0, freightCents, logisticName: freight.logisticName, marginCents: worst.margin, variants: r.variants, images: product._count.images,
   };
 }
 
@@ -180,8 +194,8 @@ export async function importCuratedBatch(supplierId: string, offset: number, lim
 }
 
 export type MarginCheck =
-  | { productId: string; name: string; status: "ok"; worstMarginCents: number; freightCents: number; sellable: number }
-  | { productId: string; name: string; status: "blocked"; reason: string; worstMarginCents?: number; freightCents?: number };
+  | { productId: string; name: string; status: "ok"; worstMarginCents: number; freightCents: number; logisticName?: string; sellable: number }
+  | { productId: string; name: string; status: "blocked"; reason: string; worstMarginCents?: number; freightCents?: number; logisticName?: string };
 
 /**
  * Recontrôle d'un produit CJ déjà importé, avec les données CJ du moment :
@@ -209,6 +223,8 @@ export async function recheckCjProduct(productId: string): Promise<MarginCheck> 
   const freight = await cheapestFreightToFrance(heaviest.vid);
   if (!freight) return { productId, name: p.name, status: "blocked", reason: "aucun transporteur CJ vers la France" };
   const freightCents = usdToEurCents(freight.usdCents, usdToEurRate);
+  const logisticName = freight.logisticName;
+  await recordFreight(productId, freightCents, logisticName);
 
   const variantByVid = new Map(p.supplierProducts.filter((sp) => sp.externalId).map((sp) => [sp.externalId!, sp.variantId]));
   const shopVariant = new Map(p.variants.map((v) => [v.id, v]));
@@ -224,26 +240,27 @@ export async function recheckCjProduct(productId: string): Promise<MarginCheck> 
       return { margin: estimatedMarginCents(price, vat, cost, freightCents) };
     })
     .filter((x): x is { margin: number } => x !== null);
-  if (!lines.length) return { productId, name: p.name, status: "blocked", reason: "aucune variante vendable en stock chez CJ", freightCents };
+  if (!lines.length) return { productId, name: p.name, status: "blocked", reason: "aucune variante vendable en stock chez CJ", freightCents, logisticName };
   const worst = Math.min(...lines.map((l) => l.margin));
   if (worst < MIN_MARGIN_CENTS)
-    return { productId, name: p.name, status: "blocked", reason: `marge insuffisante avec livraison offerte (${(worst / 100).toFixed(2)} €, transport CJ ${(freightCents / 100).toFixed(2)} €)`, worstMarginCents: worst, freightCents };
-  return { productId, name: p.name, status: "ok", worstMarginCents: worst, freightCents, sellable: lines.length };
+    return { productId, name: p.name, status: "blocked", reason: `marge insuffisante avec livraison offerte (${(worst / 100).toFixed(2)} €, transport CJ ${(freightCents / 100).toFixed(2)} €)`, worstMarginCents: worst, freightCents, logisticName };
+  return { productId, name: p.name, status: "ok", worstMarginCents: worst, freightCents, logisticName, sellable: lines.length };
 }
 
 /**
  * Recontrôle planifié : quelques produits CJ publiés, les moins récemment contrôlés d'abord.
  * Un produit qui ne couvre plus son transport CJ (livraison offerte supposée) ou n'a plus de variante
- * vendable est dépublié et journalisé. Lecture seule chez CJ.
+ * vendable est SIGNALÉ (journal + notification) : jamais dépublié automatiquement, l'exploitant décide.
+ * Lecture seule chez CJ.
  */
-export async function recheckPublishedBatch(supplierId: string, budgetMs: number, unpublish: (id: string) => Promise<unknown>) {
+export async function recheckPublishedBatch(supplierId: string, budgetMs: number, flag: (id: string, reason: string) => Promise<unknown>) {
   const started = Date.now();
   const since = new Date(Date.now() - 24 * 3600_000);
   const recent = await db.auditLog.findMany({ where: { action: "supplier.cj_margin_check", entityId: supplierId, createdAt: { gt: since } }, select: { changes: true } });
   const done = new Set(recent.map((r) => (r.changes as { productId?: string } | null)?.productId).filter((x): x is string => Boolean(x)));
   const todo = await db.product.findMany({ where: { supplierId, status: "PUBLISHED", deletedAt: null, id: { notIn: [...done] } }, select: { id: true }, orderBy: { updatedAt: "asc" }, take: 60 });
   let checked = 0;
-  let unpublished = 0;
+  let flagged = 0;
   for (const p of todo) {
     if (Date.now() - started > budgetMs) break;
     let r: MarginCheck;
@@ -255,10 +272,10 @@ export async function recheckPublishedBatch(supplierId: string, budgetMs: number
     checked++;
     const off = r.status === "blocked";
     if (off) {
-      await unpublish(p.id);
-      unpublished++;
+      await flag(p.id, r.status === "blocked" ? r.reason : "contrôle en échec");
+      flagged++;
     }
-    await db.auditLog.create({ data: { action: "supplier.cj_margin_check", entityType: "Supplier", entityId: supplierId, changes: { ...r, wasPublished: true, unpublished: off, scheduled: true } } });
+    await db.auditLog.create({ data: { action: "supplier.cj_margin_check", entityType: "Supplier", entityId: supplierId, changes: { ...r, wasPublished: true, unpublished: false, flagged: off, scheduled: true } } });
   }
-  return { checked, unpublished };
+  return { checked, flagged };
 }

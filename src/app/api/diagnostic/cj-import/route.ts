@@ -15,6 +15,8 @@ import { DISCOVERY_TAG, countsByCategory, discoveryLog, logDiscoveryRun, runDisc
 import { CJ_TEXTS } from "@/modules/suppliers/cj-texts";
 import { refreshCategoryImages } from "@/modules/catalog/category-images";
 import { catalogAudit } from "@/modules/catalog/audit";
+import { engineToMaster, runPricingEngine } from "@/modules/pricing/revision-service";
+import { masterCsv, masterSummary, summaryCsv } from "@/modules/pricing/master-export";
 import { applyEditorialPosts } from "@/modules/blog/editorial";
 
 /**
@@ -137,10 +139,9 @@ export async function GET(req: Request) {
 
     if (action === "recheck") {
       // Recontrôle marge / stock / prix de tous les produits CJ avec les données CJ du moment (en arrière-plan).
-      // Un produit publié qui ne passe plus est repassé en brouillon ; le prix suit désormais le coût CJ (×2,5).
+      // Lecture seule : rien n'est dépublié ni repricé, les produits en échec sont seulement listés (action « checks »).
       const running = await db.auditLog.findFirst({ where: { action: "supplier.cj_curated_run", entityId: supplier.id, createdAt: { gt: new Date(Date.now() - 290_000) } } });
       if (running) return NextResponse.json({ ok: false, error: "Un traitement est déjà en cours.", since: running.createdAt });
-      await db.supplier.update({ where: { id: supplier.id }, data: { autoApplyMargin: true } });
       const since = new Date(Date.now() - 6 * 3600_000);
       const recent = await db.auditLog.findMany({ where: { action: "supplier.cj_margin_check", entityId: supplier.id, createdAt: { gt: since } }, select: { changes: true } });
       const done = new Set(recent.map((r) => (r.changes as { productId?: string } | null)?.productId).filter(Boolean));
@@ -158,11 +159,7 @@ export async function GET(req: Request) {
             await audit({ action: "supplier.cj_margin_check_error", entityType: "Supplier", entityId: supplierId, changes: { productId: p.id, error: (e as Error).message.slice(0, 200) } });
             continue;
           }
-          let unpublished = false;
-          if (r.status === "blocked" && p.status === "PUBLISHED") {
-            await bulkUpdateProducts([p.id], "unpublish", null);
-            unpublished = true;
-          }
+          const unpublished = false;
           await audit({ action: "supplier.cj_margin_check", entityType: "Supplier", entityId: supplierId, changes: { ...r, wasPublished: p.status === "PUBLISHED", unpublished } });
         }
       });
@@ -210,6 +207,19 @@ export async function GET(req: Request) {
       const results = await applyEditorialPosts({ publish: params.get("publish") === "1", refresh: params.get("refresh") === "1" });
       await audit({ action: "blog.editorial_apply", entityType: "BlogPost", entityId: "editorial", changes: { results } });
       return NextResponse.json({ ok: true, results });
+    }
+    if (action === "price-revision") {
+      // Lecture seule : tableau des prix proposés (majoration sur coût complet), aucun prix modifié.
+      const markupBps = Number(params.get("markup") ?? 1500);
+      const vatBps = Number(params.get("vat") ?? 2000);
+      const altVatBps = vatBps === 0 ? 2000 : 0;
+      // Une seule lecture : inventaire et tableau maître (produits + variantes) issus du même instantané.
+      const { lines, inventory } = await runPricingEngine({ markupBps, vatBps, altVatBps }, { statuses: params.get("drafts") === "1" ? ["PUBLISHED", "DRAFT"] : ["PUBLISHED"] });
+      const rows = lines.map(engineToMaster);
+      const p = { markupBps, vatBps, altVatBps };
+      if (params.get("format") === "csv") return new NextResponse(masterCsv(rows, p), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+      if (params.get("format") === "resume") return new NextResponse(summaryCsv(masterSummary(rows, p), p), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+      return NextResponse.json({ ok: true, inventory, summary: masterSummary(rows, p) });
     }
     if (action === "catalog-audit") {
       // Audit qualité de tout le catalogue publié (lecture seule).

@@ -6,7 +6,6 @@ import { getCjProduct, type CjProductDetail } from "@/integrations/cj/catalog";
 import { CjApiError } from "@/integrations/cj/client";
 import { supplierAdapter } from "@/integrations/suppliers";
 import { notifyAdmins } from "@/modules/audit/service";
-import { applicableVatBps, priceFromMarginRule } from "@/modules/pricing/pricing";
 import { getSetting } from "@/modules/settings/service";
 import { availabilityFromStock, usdToEurCents } from "./cj-import";
 import { updateLinkedProduct } from "./service";
@@ -224,17 +223,7 @@ async function applyVariant(
   if (costCents != null && costCents !== variant.costPriceCents) {
     data.costPriceCents = costCents;
     await tx.priceHistory.create({ data: { productId: product.id, variantId: variant.id, field: "costPriceCents", oldValueCents: variant.costPriceCents, newValueCents: costCents, source: "supplier_sync", reason: `Synchro ${supplier.name}` } });
-    // Le prix de vente d'une variante ne change que si la marge automatique est activée.
-    if (supplier.autoApplyMargin) {
-      const { vatMode } = await getSetting("tax");
-      const suggested = priceFromMarginRule(costCents, { type: supplier.marginRuleType, value: supplier.marginRuleValue }, applicableVatBps(product.vatRateBps, vatMode));
-      const next = suggested == null || suggested === product.priceCents ? null : suggested;
-      const before = variant.priceCents ?? product.priceCents;
-      if (suggested != null && next !== variant.priceCents) {
-        data.priceCents = next;
-        await tx.priceHistory.create({ data: { productId: product.id, variantId: variant.id, field: "priceCents", oldValueCents: before, newValueCents: suggested, source: "margin_rule", reason: `Règle de marge ${supplier.name}` } });
-      }
-    }
+    // Le prix de vente n'est jamais modifié par la synchronisation : seul le coût est recopié et historisé.
   }
   if (Object.keys(data).length) await tx.productVariant.update({ where: { id: variant.id }, data });
 }
