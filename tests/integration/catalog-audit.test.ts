@@ -17,10 +17,10 @@ describe("audit du catalogue", () => {
     await db.product.updateMany({ data: { status: "PUBLISHED", publishedAt: new Date() } });
 
     const k = await keys();
-    expect(k.no_image.examples).toContain(noImg.slug);
-    expect(k.fake_compare_at.examples).toEqual([fake.slug]);
-    expect(k.loss_with_free_shipping.examples).toEqual([loss.slug]);
-    expect(k.no_freight.examples).toContain(noImg.slug);
+    expect(k.no_image!.examples).toContain(noImg.slug);
+    expect(k.fake_compare_at!.examples).toEqual([fake.slug]);
+    expect(k.loss_with_free_shipping!.examples).toEqual([loss.slug]);
+    expect(k.no_freight!.examples).toContain(noImg.slug);
   });
 
   it("ignore les brouillons et ne signale rien sur une fiche complète", async () => {
