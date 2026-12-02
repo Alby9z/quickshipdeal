@@ -17,7 +17,7 @@ export function NewsletterForm({ dark = false, source = "footer", compact = fals
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
       {!compact && <label htmlFor={`${id}-email`} className={cn("text-sm font-semibold", dark ? "text-white" : "text-night-900")}>Newsletter</label>}
       <div className="flex gap-2">
-        <input id={`${id}-email`} name="email" type="email" required autoComplete="email" placeholder="votre@email.fr" aria-label="Adresse e-mail" className={cn("h-11 min-w-0 flex-1 rounded-xl border px-3.5 text-sm focus:outline-none focus:ring-4", dark ? "border-white/15 bg-white/5 text-white placeholder:text-white/40 focus:ring-orange-500/30" : "border-line bg-white focus:ring-electric-500/15")} />
+        <input id={`${id}-email`} name="email" type="email" required autoComplete="email" placeholder="votre@email.fr" aria-label="E-mail pour la newsletter" className={cn("h-11 min-w-0 flex-1 rounded-xl border px-3.5 text-sm focus:outline-none focus:ring-4", dark ? "border-white/15 bg-white/5 text-white placeholder:text-white/40 focus:ring-orange-500/30" : "border-line bg-white focus:ring-electric-500/15")} />
         <Button type="submit" disabled={pending}>{pending ? "…" : "S'inscrire"}</Button>
       </div>
       <label className={cn("flex items-start gap-2 text-xs", dark ? "text-white/60" : "text-muted")}>
