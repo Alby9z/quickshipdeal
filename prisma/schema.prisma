@@ -668,42 +668,9 @@ model Order {
   paidAt                  DateTime?
   cancelledAt             DateTime?
   guestAccessToken        String?       @unique // suivi de commande invité
+  isTest                  Boolean       @default(false) // commande de test : exclue des statistiques et des meilleures ventes
   createdAt               DateTime      @default(now())
   updatedAt               DateTime      @updatedAt
-  id                  String        @id @default(cuid())
-  number              String        @unique // QSD-2026-000123
-  userId              String?
-  user                User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  email               String
-  status              OrderStatus   @default(PENDING_PAYMENT)
-  paymentStatus       PaymentStatus @default(PENDING)
-  currency            String        @default("EUR")
-  subtotalCents       Int // somme des lignes TTC avant remise
-  discountCents       Int           @default(0)
-  shippingCents       Int           @default(0)
-  taxCents            Int           @default(0) // TVA incluse
-  totalCents          Int
-  refundedCents       Int           @default(0)
-  costTotalCents      Int           @default(0) // coût d'achat total figé
-  couponCode          String?
-  couponId            String?
-  coupon              Coupon?       @relation(fields: [couponId], references: [id], onDelete: SetNull)
-  shippingMethod      String?
-  carrierId           String?
-  carrier             Carrier?      @relation(fields: [carrierId], references: [id], onDelete: SetNull)
-  shippingAddress     Json // copie figée
-  billingAddress      Json // copie figée
-  customerNote        String?
-  acceptedTermsAt     DateTime
-  termsVersion        String?
-  stripeCheckoutSessionId String?   @unique
-  stripePaymentIntentId   String?   @unique
-  paidAt              DateTime?
-  cancelledAt         DateTime?
-  guestAccessToken    String?       @unique // suivi de commande invité
-  isTest              Boolean       @default(false) // commande de test : exclue des statistiques et des meilleures ventes
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
 
   items          OrderItem[]
   payments       Payment[]
