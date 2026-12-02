@@ -2,6 +2,7 @@ import type { Prisma, AvailabilityStatus } from "@prisma/client";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { effectivePrice, type EffectivePrice } from "@/modules/pricing/pricing";
+import { bestsellerRanking } from "./bestsellers";
 
 const now = () => new Date();
 
@@ -69,10 +70,19 @@ export type CatalogQuery = {
   available?: boolean;
   onSale?: boolean;
   featured?: boolean;
-  sort?: "newest" | "price_asc" | "price_desc" | "popular" | "relevance";
+  sort?: "newest" | "price_asc" | "price_desc" | "popular" | "relevance" | "ranking";
   page?: number;
   perPage?: number;
+  /** Restreint aux produits publiés depuis cette date (page Nouveautés). */
+  publishedSince?: Date;
+  /** Restreint à ces produits ; avec sort « ranking », l'ordre de la liste est conservé (meilleures ventes). */
+  ids?: string[];
 };
+
+/** Découpe une recherche en mots (2 caractères min.), chacun devant apparaître dans un champ du produit. */
+export function searchTerms(q: string) {
+  return [...new Set(q.trim().slice(0, 100).toLowerCase().split(/[\s,;'’]+/).filter((w) => w.length >= 2))].slice(0, 6);
+}
 
 export async function listProducts(query: CatalogQuery) {
   const perPage = Math.min(48, Math.max(1, query.perPage ?? 24));
@@ -81,22 +91,38 @@ export async function listProducts(query: CatalogQuery) {
 
   if (query.q && query.q.trim()) {
     const q = query.q.trim().slice(0, 100);
+    const terms = searchTerms(q);
+    // Référence exacte, ou chaque mot présent dans le nom, le résumé, la description, les mots-clés ou la catégorie.
     and.push({
       OR: [
-        { name: { contains: q, mode: "insensitive" } },
         { sku: { equals: q, mode: "insensitive" } },
-        { shortDescription: { contains: q, mode: "insensitive" } },
-        { tags: { has: q.toLowerCase() } },
+        ...(terms.length
+          ? [{
+              AND: terms.map((t) => ({
+                OR: [
+                  { name: { contains: t, mode: "insensitive" as const } },
+                  { shortDescription: { contains: t, mode: "insensitive" as const } },
+                  { description: { contains: t, mode: "insensitive" as const } },
+                  { tags: { has: t } },
+                  { primaryCategory: { name: { contains: t, mode: "insensitive" as const } } },
+                ],
+              })),
+            }]
+          : []),
       ],
     });
   }
+  if (query.publishedSince) and.push({ publishedAt: { gte: query.publishedSince } });
+  if (query.ids) and.push({ id: { in: query.ids } });
   if (query.category) {
     const cat = await db.category.findUnique({ where: { slug: query.category }, select: { id: true, children: { select: { id: true } } } });
     const ids = cat ? [cat.id, ...cat.children.map((c) => c.id)] : ["__none__"];
     and.push({ OR: [{ primaryCategoryId: { in: ids } }, { categories: { some: { categoryId: { in: ids } } } }] });
   }
-  if (query.minPrice != null) and.push({ priceCents: { gte: query.minPrice } });
-  if (query.maxPrice != null) and.push({ priceCents: { lte: query.maxPrice } });
+  let [minPrice, maxPrice] = [query.minPrice, query.maxPrice];
+  if (minPrice != null && maxPrice != null && minPrice > maxPrice) [minPrice, maxPrice] = [maxPrice, minPrice];
+  if (minPrice != null) and.push({ priceCents: { gte: minPrice } });
+  if (maxPrice != null) and.push({ priceCents: { lte: maxPrice } });
   if (query.featured) and.push({ isFeatured: true });
   if (query.available) and.push({ availability: { in: ["IN_STOCK", "LOW_STOCK", "ON_ORDER"] } });
   if (query.onSale) {
@@ -109,16 +135,25 @@ export async function listProducts(query: CatalogQuery) {
     });
   }
 
+  // Ordre stable : un critère secondaire (id) évite qu'un produit apparaisse sur deux pages.
   const orderBy: Prisma.ProductOrderByWithRelationInput[] =
     query.sort === "price_asc"
-      ? [{ priceCents: "asc" }]
+      ? [{ priceCents: "asc" }, { id: "asc" }]
       : query.sort === "price_desc"
-        ? [{ priceCents: "desc" }]
+        ? [{ priceCents: "desc" }, { id: "asc" }]
         : query.sort === "popular"
-          ? [{ salesCount: "desc" }, { publishedAt: "desc" }]
-          : [{ publishedAt: "desc" }, { createdAt: "desc" }];
+          ? [{ salesCount: "desc" }, { publishedAt: "desc" }, { id: "asc" }]
+          : [{ publishedAt: "desc" }, { createdAt: "desc" }, { id: "asc" }];
 
   const where = { AND: and };
+  if (query.sort === "ranking" && query.ids) {
+    // Classement des ventes : l'ordre vient de la liste d'identifiants, pas d'un champ du produit.
+    const rows = await db.product.findMany({ where, include: productCardInclude });
+    const rank = new Map(query.ids.map((id, i) => [id, i]));
+    const sorted = rows.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+    const total = sorted.length;
+    return { items: sorted.slice((page - 1) * perPage, page * perPage).map(toCard), total, page, perPage, pages: Math.max(1, Math.ceil(total / perPage)) };
+  }
   const [rows, total] = await Promise.all([
     db.product.findMany({ where, include: productCardInclude, orderBy, skip: (page - 1) * perPage, take: perPage }),
     db.product.count({ where }),
@@ -181,8 +216,9 @@ export async function getRelatedProducts(productId: string, categoryId: string |
 export async function homeSections() {
   const base = { where: publicProductWhere(), include: productCardInclude, take: 8 } as const;
   const [latest, popular, onSale, categories, count] = await Promise.all([
-    db.product.findMany({ ...base, orderBy: { publishedAt: "desc" } }),
-    db.product.findMany({ ...base, where: { AND: [publicProductWhere(), { salesCount: { gt: 0 } }] }, orderBy: { salesCount: "desc" } }),
+    db.product.findMany({ ...base, orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }] }),
+    // Meilleures ventes : uniquement des ventes payées réelles, et seulement s'il y en a assez.
+    bestsellerRanking().then((r) => (r.enough ? listProducts({ ids: r.entries.map((e) => e.productId), sort: "ranking", perPage: 8 }).then((x) => x.items) : [])),
     listProducts({ onSale: true, perPage: 8 }),
     db.category.findMany({
       where: { isVisible: true, parentId: null },
@@ -196,7 +232,7 @@ export async function homeSections() {
     .map(({ children, ...c }) => ({ ...c, _count: { primaryProducts: c._count.primaryProducts + children.reduce((n, x) => n + x._count.primaryProducts, 0) } }))
     .filter((c) => c._count.primaryProducts > 0)
     .slice(0, 8);
-  return { latest: latest.map(toCard), popular: popular.map(toCard), onSale: onSale.items, categories: universes, count };
+  return { latest: latest.map(toCard), popular, onSale: onSale.items, categories: universes, count };
 }
 
 /**
