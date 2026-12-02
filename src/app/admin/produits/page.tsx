@@ -42,7 +42,7 @@ export default async function ProductsAdmin({ searchParams }: { searchParams: Pr
   const canMargin = hasPermission(user, "analytics:read");
   return (
     <>
-      <AdminTitle title="Produits" description={`${total} produit(s)`} actions={hasPermission(user, "product:write") && <Button asChild><Link href="/admin/produits/nouveau">Nouveau produit</Link></Button>} />
+      <AdminTitle title="Produits" description={`${total} produit(s)`} actions={<div className="flex gap-2"><Button asChild variant="outline"><Link href="/admin/produits/audit">Audit du catalogue</Link></Button>{hasPermission(user, "product:write") && <Button asChild><Link href="/admin/produits/nouveau">Nouveau produit</Link></Button>}</div>} />
       <SearchBar placeholder="Nom, SKU, référence fournisseur" defaultValue={sp.q} extra={
         <>
           <select name="status" defaultValue={sp.status ?? ""} className={sel} aria-label="Statut">

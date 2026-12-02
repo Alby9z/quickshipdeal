@@ -14,6 +14,8 @@ import { SEED_CATEGORIES } from "../../../../../prisma/seed-data/categories";
 import { DISCOVERY_TAG, countsByCategory, discoveryLog, logDiscoveryRun, runDiscovery } from "@/modules/suppliers/cj-discovery";
 import { CJ_TEXTS } from "@/modules/suppliers/cj-texts";
 import { refreshCategoryImages } from "@/modules/catalog/category-images";
+import { catalogAudit } from "@/modules/catalog/audit";
+import { applyEditorialPosts } from "@/modules/blog/editorial";
 
 /**
  * Opérations d'alimentation du catalogue CJ, autorisées par l'exploitant le 01/12/2026.
@@ -203,6 +205,16 @@ export async function GET(req: Request) {
       return NextResponse.json({ ok: true, unpublished: r.done, products: rows.map((p) => p.name) });
     }
 
+    if (action === "blog-editorial") {
+      // Articles du blog rédigés à partir du catalogue réel ; publish=1 pour publier, refresh=1 pour mettre à jour.
+      const results = await applyEditorialPosts({ publish: params.get("publish") === "1", refresh: params.get("refresh") === "1" });
+      await audit({ action: "blog.editorial_apply", entityType: "BlogPost", entityId: "editorial", changes: { results } });
+      return NextResponse.json({ ok: true, results });
+    }
+    if (action === "catalog-audit") {
+      // Audit qualité de tout le catalogue publié (lecture seule).
+      return NextResponse.json({ ok: true, audit: await catalogAudit() });
+    }
     if (action === "audit") {
       // Contrôle des fiches : adresse, prix, délai, statut, variantes vendables, photos.
       const rows = await db.product.findMany({
