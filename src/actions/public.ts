@@ -6,31 +6,50 @@ import { db } from "@/lib/db";
 import { siteUrl } from "@/lib/env";
 import { toActionError, type ActionResult } from "@/lib/errors";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { randomToken } from "@/lib/utils";
+import { SOURCES, TOPICS, confirmSubscription, subscribe, unsubscribe, updatePreferences, type Preferences, type Source, type Topic } from "@/modules/newsletter/subscribers";
 import { sendEmail } from "@/modules/emails/service";
 import { nextTicketNumber } from "@/modules/orders/numbering";
 import { getCurrentUser } from "@/modules/auth/session";
 
-/** Inscription newsletter en double opt-in : rien n'est envoyé avant la confirmation. */
+/**
+ * Inscription newsletter en double opt-in : rien n'est envoyé d'autre que l'e-mail de confirmation,
+ * et le message affiché est le même que l'adresse soit connue ou non (pas de divulgation d'inscription).
+ */
 export async function subscribeNewsletterAction(_: unknown, form: FormData): Promise<ActionResult> {
   try {
     const ip = clientIp(await headers());
     if (!(await rateLimit(`nl:${ip}`, 5, 600)).ok) return { ok: false, error: "Trop de tentatives." };
+    if (form.get("website")) return { ok: true, message: NL_SENT }; // pot de miel anti-robot
     const email = z.string().trim().toLowerCase().email().max(200).parse(form.get("email"));
     if (form.get("consent") !== "on") return { ok: false, error: "Merci de cocher la case de consentement." };
-    const existing = await db.newsletterSubscriber.findUnique({ where: { email } });
-    if (existing?.status === "confirmed") return { ok: true, message: "Vous êtes déjà inscrit(e)." };
-    const token = randomToken();
-    await db.newsletterSubscriber.upsert({
-      where: { email },
-      create: { email, status: "pending", confirmToken: token, consentSource: "footer", consentIp: ip },
-      update: { status: "pending", confirmToken: token, consentSource: "footer", consentIp: ip, unsubscribedAt: null },
-    });
-    await sendEmail({ type: "newsletter_confirm", to: email, data: { url: `${siteUrl()}/newsletter/confirmation?t=${token}` }, idempotencyKey: `newsletter_confirm:${email}:${token}` });
-    return { ok: true, message: "Vérifiez votre boîte mail pour confirmer votre inscription." };
+    const source = (SOURCES as readonly string[]).includes(String(form.get("source"))) ? (String(form.get("source")) as Source) : "footer";
+    const r = await subscribe(email, source, ip);
+    if (r.token) await sendEmail({ type: "newsletter_confirm", to: email, data: { url: `${siteUrl()}/newsletter/confirmation?t=${r.token}` }, idempotencyKey: `newsletter_confirm:${email}:${r.token}` });
+    return { ok: true, message: NL_SENT };
   } catch (e) {
     return toActionError(e);
   }
+}
+const NL_SENT = "Merci ! Si cette adresse n'est pas déjà inscrite, un e-mail de confirmation vient de lui être envoyé (valable 48 h).";
+
+/** Confirmation par bouton (et non à l'ouverture du lien) : les antivirus de messagerie qui visitent les liens ne valident rien. */
+export async function confirmNewsletterAction(_: unknown, form: FormData): Promise<ActionResult> {
+  const r = await confirmSubscription(String(form.get("t") ?? ""));
+  if (r.ok) return { ok: true, message: "Inscription confirmée. Merci !" };
+  return { ok: false, error: r.reason === "expired" ? "Ce lien a expiré : inscrivez-vous à nouveau." : "Lien invalide." };
+}
+
+export async function unsubscribeNewsletterAction(_: unknown, form: FormData): Promise<ActionResult> {
+  const ok = await unsubscribe(String(form.get("t") ?? ""));
+  return ok ? { ok: true, message: "Vous êtes désinscrit(e). Vous ne recevrez plus la newsletter." } : { ok: false, error: "Lien invalide." };
+}
+
+export async function newsletterPreferencesAction(_: unknown, form: FormData): Promise<ActionResult> {
+  const topics = form.getAll("topics").map(String).filter((t): t is Topic => t in TOPICS);
+  const prefs: Preferences = { topics, categories: form.getAll("categories").map(String).slice(0, 30), frequency: form.get("frequency") === "mensuelle" ? "mensuelle" : "hebdomadaire" };
+  const ok = await updatePreferences(String(form.get("t") ?? ""), prefs);
+  if (!ok) return { ok: false, error: "Lien invalide." };
+  return { ok: true, message: topics.length ? "Préférences enregistrées." : "Aucun thème choisi : vous êtes désinscrit(e)." };
 }
 
 const contactSchema = z.object({

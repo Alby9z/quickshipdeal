@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { HeroVisual } from "@/components/shop/hero-visual";
 import { Reveal } from "@/components/shop/motion";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
+import { PromoShowcase } from "@/components/shop/promo-showcase";
 import { EmptyState } from "@/components/ui/misc";
 
 export const revalidate = 60;
@@ -93,6 +94,8 @@ export default async function HomePage() {
         </Section>
       )}
 
+      {!empty && <PromoShowcase products={s.onSale} />}
+
       {empty ? (
         <section className="container-page mt-20">
           <EmptyState icon={<PackageSearch className="size-7" aria-hidden />} title="Notre catalogue est en préparation">
@@ -102,7 +105,7 @@ export default async function HomePage() {
       ) : (
         <>
           {s.latest.length > 0 && <Section eyebrow="Fraîchement arrivés" title="Nouveautés" href="/nouveautes"><ProductGrid products={s.latest} /></Section>}
-          {s.onSale.length > 0 && <Section eyebrow="Offres en cours" title="Promotions" href="/promotions"><ProductGrid products={s.onSale} /></Section>}
+
           {s.popular.length > 0 && <Section eyebrow="Les plus commandés" title="Produits populaires" href="/meilleures-ventes"><ProductGrid products={s.popular} /></Section>}
         </>
       )}
@@ -144,7 +147,7 @@ export default async function HomePage() {
               <h2 className="text-2xl font-extrabold text-white sm:text-3xl">Ne manquez aucune offre</h2>
               <p className="mt-2 text-white/70">Nouveautés et promotions, uniquement si vous le souhaitez. Double confirmation, désinscription en un clic.</p>
             </div>
-            <NewsletterForm dark />
+            <NewsletterForm dark source="accueil" />
           </div>
         </div>
       </section>

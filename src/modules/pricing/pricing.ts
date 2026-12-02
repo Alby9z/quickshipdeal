@@ -1,19 +1,38 @@
 import { MoneyError, assertCents, marginCents, marginRateBps, percentOf } from "@/lib/money";
 
+export type PromotionInput = {
+  type: "PERCENT" | "FIXED" | "FREE_SHIPPING";
+  value: number;
+  startsAt: Date;
+  endsAt: Date | null;
+  isActive: boolean;
+  /** Variantes concernées (vide = toutes). */
+  variantIds?: string[];
+  /** Prix de référence (le plus bas des 30 jours précédant la promotion), produit. */
+  referencePriceCents?: number | null;
+  /** Prix de référence par variante ayant un prix propre. */
+  variantReferences?: Record<string, number> | null;
+};
+
 export type PriceInput = {
   priceCents: number;
   salePriceCents: number | null;
   saleStartsAt: Date | null;
   saleEndsAt: Date | null;
+  /** Prix de référence du prix promo produit (le plus bas des 30 jours précédents). */
+  saleReferenceCents?: number | null;
   costPriceCents: number;
   vatRateBps: number;
-  promotions?: { type: "PERCENT" | "FIXED" | "FREE_SHIPPING"; value: number; startsAt: Date; endsAt: Date | null; isActive: boolean }[];
+  promotions?: PromotionInput[];
 };
 
 export type EffectivePrice = {
   /** Prix payé par le client (TTC si TVA collectée). */
   unitCents: number;
-  /** Prix de référence barré, uniquement quand une réduction réelle est active. */
+  /**
+   * Prix de référence barré : le prix le plus bas pratiqué dans les 30 jours précédant la réduction
+   * (art. L112-1-1 du Code de la consommation). Uniquement quand une réduction réelle est active.
+   */
   compareAtCents: number | null;
   onSale: boolean;
   discountPercent: number | null;
@@ -23,26 +42,48 @@ function inWindow(now: Date, start: Date | null, end: Date | null) {
   return (!start || start <= now) && (!end || end > now);
 }
 
-/** Prix effectif à un instant donné : le meilleur entre prix promo produit et promotions actives. */
-export function effectivePrice(p: PriceInput, now = new Date()): EffectivePrice {
-  let best = p.priceCents;
-  if (p.salePriceCents != null && p.salePriceCents < p.priceCents && inWindow(now, p.saleStartsAt, p.saleEndsAt)) {
+export const isPromotionLive = (promo: Pick<PromotionInput, "isActive" | "startsAt" | "endsAt">, now = new Date()) => promo.isActive && inWindow(now, promo.startsAt, promo.endsAt);
+
+/** Liens produit ↔ promotion (Prisma) → entrées de calcul. */
+export function promoInputs(links: { promotion: Omit<PromotionInput, "variantIds" | "referencePriceCents" | "variantReferences">; variantIds?: string[]; referencePriceCents?: number | null; variantReferences?: unknown }[]): PromotionInput[] {
+  return links.map((l) => ({ ...l.promotion, variantIds: l.variantIds ?? [], referencePriceCents: l.referencePriceCents ?? null, variantReferences: (l.variantReferences as Record<string, number> | null) ?? null }));
+}
+
+/**
+ * Prix effectif à un instant donné : le meilleur entre prix promo produit et promotions actives.
+ * Avec `variant`, le calcul part du prix propre de la variante et ne retient que les promotions qui la concernent.
+ * Le prix barré est le prix de référence des 30 derniers jours : jamais un prix gonflé ni un prix jamais pratiqué.
+ */
+export function effectivePrice(p: PriceInput, now = new Date(), variant?: { id: string; priceCents: number | null } | null): EffectivePrice {
+  const ownVariantPrice = variant?.priceCents != null && variant.priceCents !== p.priceCents;
+  const base = ownVariantPrice ? variant!.priceCents! : p.priceCents;
+  let best = base;
+  let reference = base;
+  if (!ownVariantPrice && p.salePriceCents != null && p.salePriceCents < base && inWindow(now, p.saleStartsAt, p.saleEndsAt)) {
     best = p.salePriceCents;
+    reference = Math.min(base, p.saleReferenceCents ?? base);
   }
   for (const promo of p.promotions ?? []) {
-    if (!promo.isActive || !inWindow(now, promo.startsAt, promo.endsAt)) continue;
-    let candidate = p.priceCents;
-    if (promo.type === "PERCENT") candidate = p.priceCents - percentOf(p.priceCents, promo.value);
-    else if (promo.type === "FIXED") candidate = p.priceCents - promo.value;
+    if (!isPromotionLive(promo, now)) continue;
+    if (variant && promo.variantIds?.length && !promo.variantIds.includes(variant.id)) continue;
+    if (!variant && promo.variantIds?.length) continue; // promotion réservée à certaines variantes : pas sur le prix « à partir de »
+    let candidate = base;
+    if (promo.type === "PERCENT") candidate = base - percentOf(base, promo.value);
+    else if (promo.type === "FIXED") candidate = base - promo.value;
     else continue;
-    if (candidate >= 0 && candidate < best) best = candidate;
+    if (candidate >= 0 && candidate < best) {
+      best = candidate;
+      const ref = ownVariantPrice ? promo.variantReferences?.[variant!.id] : promo.referencePriceCents;
+      reference = Math.min(base, ref ?? base);
+    }
   }
-  const onSale = best < p.priceCents;
+  // Pas de réduction affichée si le prix payé n'est pas inférieur au prix de référence.
+  const onSale = best < reference;
   return {
     unitCents: best,
-    compareAtCents: onSale ? p.priceCents : null,
+    compareAtCents: onSale ? reference : null,
     onSale,
-    discountPercent: onSale ? Math.round(((p.priceCents - best) / p.priceCents) * 100) : null,
+    discountPercent: onSale ? Math.round(((reference - best) / reference) * 100) : null,
   };
 }
 

@@ -23,7 +23,10 @@ export const ADMIN_NAV: { group: string; items: { href: string; label: string; p
   ] },
   { group: "Marketing", items: [
     { href: "/admin/promotions", label: "Promotions", perm: "promotion:write" },
+    { href: "/admin/bandeaux", label: "Bandeaux défilants", perm: "promotion:write" },
     { href: "/admin/coupons", label: "Coupons", perm: "promotion:write" },
+    { href: "/admin/newsletter", label: "Newsletter", perm: "customer:read" },
+    { href: "/admin/newsletter/campagnes", label: "Campagnes newsletter", perm: "promotion:write" },
     { href: "/admin/avis", label: "Avis", perm: "review:write" },
   ] },
   { group: "Service client", items: [
