@@ -1,6 +1,13 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
+import { PrismaClient } from "@prisma/client";
+import { db, withConnectTimeout } from "@/lib/db";
+import { auditDatabaseUrl, databaseName, PRODUCTION_DATABASE_NAME, resolveDatabaseUrls } from "@/lib/db-url";
+
+// Lecture de la base de PRODUCTION avec le rôle qsd_audit_ro (lecture seule) quand il est configuré ;
+// sinon avec la connexion de l'application (cas historique : preview branchée sur la production).
+const auditUrl = auditDatabaseUrl();
+const auditDb = auditUrl ? new PrismaClient({ datasourceUrl: withConnectTimeout(auditUrl), log: ["error"] }) : db;
 
 /**
  * Audit de la base en LECTURE SEULE (schéma, migrations, rôles, privilèges, volumes, cohérence).
@@ -29,6 +36,9 @@ const plain = (rows: Row[]) =>
 const SECTIONS: Record<string, string> = {
   whoami: `SELECT current_user AS "currentUser", session_user AS "sessionUser", current_database() AS db, version() AS version,
              current_setting('transaction_read_only') AS "readOnly", current_setting('server_version_num') AS "serverVersionNum"`,
+  /** Connexions ouvertes par rôle (sans le texte des requêtes) : montre quel rôle utilise la production. */
+  sessions: `SELECT usename AS role, datname AS db, count(*)::int AS n, max(backend_start) AS "lastConnect"
+             FROM pg_stat_activity WHERE usename IS NOT NULL AND usename NOT IN ('cloud_admin') GROUP BY 1, 2 ORDER BY 1, 2`,
   migrations: `SELECT migration_name AS name, started_at AS "startedAt", finished_at AS "finishedAt", rolled_back_at AS "rolledBackAt",
                  applied_steps_count AS steps, (logs IS NOT NULL) AS "hasLogs", left(checksum, 12) AS checksum
                FROM "_prisma_migrations" ORDER BY started_at`,
@@ -198,7 +208,8 @@ const CHECKS: Record<string, string> = {
   settings: `SELECT key, CASE WHEN key ILIKE '%secret%' OR key ILIKE '%token%' OR key ILIKE '%key%' THEN '[masqué]' ELSE left(value::text, 400) END AS value, "updatedAt"
              FROM "AppSetting" WHERE key NOT IN ('business') AND key NOT ILIKE '%secret%' AND key NOT ILIKE '%token%' ORDER BY 1`,
   integrationTokens: `SELECT provider, "accessTokenExpiresAt" < now() AS "accessExpired", "refreshTokenExpiresAt" < now() AS "refreshExpired",
-                        ("refreshToken" IS NOT NULL) AS "hasRefresh", "updatedAt" FROM "IntegrationToken"`,
+                        ("refreshToken" IS NOT NULL) AS "hasRefresh", ("accessToken" LIKE 'enc:v1:%') AS "accessEncrypted",
+                        ("refreshToken" IS NULL OR "refreshToken" LIKE 'enc:v1:%') AS "refreshEncrypted", "updatedAt" FROM "IntegrationToken"`,
   settingKeys: `SELECT key, "updatedAt" FROM "AppSetting" ORDER BY 1`,
   webhooks: `SELECT provider, count(*)::int AS n, max("processedAt") AS last FROM "ProcessedWebhookEvent" GROUP BY 1`,
   auditActions: `SELECT action, count(*)::int AS n, max("createdAt") AS last FROM "AuditLog" WHERE "createdAt" > now() - interval '7 days' GROUP BY 1 ORDER BY 2 DESC LIMIT 60`,
@@ -206,7 +217,7 @@ const CHECKS: Record<string, string> = {
 
 async function runAll(queries: Record<string, string>) {
   const out: Record<string, unknown> = {};
-  await db.$transaction(
+  await auditDb.$transaction(
     async (tx) => {
       await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
       for (const [name, sql] of Object.entries(queries)) {
@@ -246,10 +257,52 @@ function describeConnection() {
     }
   };
   return {
-    runtime: describe(process.env.DATABASE_APP_URL ?? process.env.DATABASE_URL),
-    runtimeRoleOverride: Boolean(process.env.DATABASE_APP_URL),
+    runtime: describe(resolveDatabaseUrls().runtime),
+    rolesManaged: process.env.DB_ROLES_MANAGED === "1",
+    audit: auditUrl ? describe(auditUrl) : "connexion de l'application",
     vercelEnv: process.env.VERCEL_ENV ?? null,
     gitRef: process.env.VERCEL_GIT_COMMIT_REF ?? null,
+  };
+}
+
+/**
+ * Preuve d'isolation : écrit un marqueur dans la base de la PREVIEW, puis vérifie avec le rôle
+ * d'audit (lecture seule, base de production) que la production ne le voit pas et refuse l'écriture.
+ * Ne s'exécute que si la preview tourne sur une base qui n'est PAS celle de production.
+ */
+async function isolationProbe() {
+  const runtimeDb = databaseName(process.env.DATABASE_URL);
+  if (!auditUrl) return { ok: false, reason: "rôle d'audit non configuré (DB_ROLES_MANAGED) : production non joignable en lecture seule" };
+  if (!runtimeDb || runtimeDb === PRODUCTION_DATABASE_NAME) return { ok: false, reason: `la preview tourne sur la base « ${runtimeDb} » : test d'écriture refusé` };
+  const key = `isolation-probe-${Date.now()}`;
+  await db.appSetting.create({ data: { key, value: { probe: true } } });
+  const seenInPreview = (await db.appSetting.count({ where: { key } })) === 1;
+  const prod = await auditDb.$queryRawUnsafe<{ n: number; db: string; usr: string }[]>(
+    `SELECT (SELECT count(*)::int FROM "AppSetting" WHERE key = $1) AS n, current_database() AS db, current_user AS usr`,
+    key,
+  );
+  let prodWrite: string;
+  try {
+    await auditDb.$executeRawUnsafe(`INSERT INTO "AppSetting" (key, value, "updatedAt") VALUES ($1, '{}'::jsonb, now())`, key);
+    prodWrite = "ÉCHEC : écriture acceptée en production";
+  } catch (e) {
+    prodWrite = `refusée (${(e as Error).message.split("\n").pop()?.slice(0, 120)})`;
+  }
+  // Le rôle de la preview n'a aucun droit sur les tables de production.
+  const previewRole = (await db.$queryRawUnsafe<{ usr: string }[]>(`SELECT current_user AS usr`))[0]?.usr ?? "";
+  const rights = await auditDb.$queryRawUnsafe<{ tables: number; readable: number; writable: number }[]>(
+    `SELECT count(*)::int AS tables,
+            count(*) FILTER (WHERE has_table_privilege($1, c.oid, 'SELECT'))::int AS readable,
+            count(*) FILTER (WHERE has_table_privilege($1, c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE'))::int AS writable
+     FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'`,
+    previewRole,
+  );
+  await db.appSetting.delete({ where: { key } });
+  const p = prod[0];
+  return {
+    ok: seenInPreview && p?.n === 0 && prodWrite.startsWith("refusée") && rights[0]?.readable === 0 && rights[0]?.writable === 0,
+    preview: { database: runtimeDb, role: previewRole, markerWritten: seenInPreview, markerRemoved: true },
+    production: { database: p?.db, auditRole: p?.usr, markerVisible: p?.n, writeAttempt: prodWrite, previewRoleRights: rights[0] },
   };
 }
 
@@ -258,6 +311,13 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   if (!authorized(params.get("key"))) return new NextResponse("Not found", { status: 404 });
   const part = params.get("part") ?? "schema";
+  if (part === "isolation") {
+    try {
+      return NextResponse.json({ part, generatedAt: new Date().toISOString(), connection: describeConnection(), ...(await isolationProbe()) });
+    } catch (e) {
+      return NextResponse.json({ ok: false, error: (e as Error).message.slice(-400) }, { status: 500 });
+    }
+  }
   const only = params.get("only")?.split(",");
   const base = part === "checks" ? CHECKS : part === "fingerprint" ? FINGERPRINT : SECTIONS;
   const queries = only ? Object.fromEntries(Object.entries(base).filter(([k]) => only.includes(k))) : base;
