@@ -1,8 +1,8 @@
+import Image from "next/image";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight, RotateCcw, ShieldCheck, Star, Truck } from "lucide-react";
-import { getApprovedReviews, getProductBySlug, getRelatedProducts } from "@/modules/catalog/repository";
+import { ChevronRight, Star } from "lucide-react";import { getApprovedReviews, getProductBySlug, getRelatedProducts } from "@/modules/catalog/repository";
 import { getCurrentUser } from "@/modules/auth/session";
 import { db } from "@/lib/db";
 import { siteUrl } from "@/lib/env";
@@ -143,11 +143,22 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         }
         footer={
           <>
-            <ul className="mt-5 grid gap-3 text-sm text-ink sm:grid-cols-3">
-              <li className="flex items-center gap-2 rounded-xl bg-surface/60 px-3 py-2.5"><ShieldCheck className="size-4 shrink-0 text-electric-500" aria-hidden /> Paiement sécurisé</li>
-              <li className="flex items-center gap-2 rounded-xl bg-surface/60 px-3 py-2.5"><Truck className="size-4 shrink-0 text-electric-500" aria-hidden /> Suivi de colis</li>
-              <li className="flex items-center gap-2 rounded-xl bg-surface/60 px-3 py-2.5"><RotateCcw className="size-4 shrink-0 text-electric-500" aria-hidden /> <Link href="/politique-de-retour" className="hover:text-electric-500">Rétractation 14 jours</Link></li>
-            </ul>
+            <div className="mt-5 w-full">
+             <Image
+               src="/icons/trust-badges-3d.webp"
+               alt="Paiement sécurisé, suivi de colis et rétractation sous 14 jours"
+               width={2100}
+               height={450}
+               sizes="(max-width: 640px) 100vw, 560px"
+               className="h-auto w-full object-contain"
+             />
+             <Link
+               href="/politique-de-retour"
+               className="sr-only"
+             >
+               Consulter la politique de rétractation sous 14 jours
+             </Link>
+           </div>
             {p.videoUrls.length > 0 && (
               <ul className="mt-4 space-y-1 text-sm">{p.videoUrls.map((v) => <li key={v}><a href={v} target="_blank" rel="noopener noreferrer nofollow" className="text-electric-500 underline">Voir la vidéo du produit</a></li>)}</ul>
             )}
