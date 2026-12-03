@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element -- Images distantes du catalogue CJ */
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";

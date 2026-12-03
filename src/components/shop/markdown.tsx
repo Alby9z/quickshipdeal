@@ -1,5 +1,6 @@
 import ReactMarkdown from "react-markdown";
 
+/* eslint-disable @next/next/no-img-element -- Images externes intégrées au contenu Markdown */
 /** Rendu Markdown sûr : le HTML brut est ignoré (pas de rehype-raw), les liens externes sont isolés. */
 export function Markdown({ children }: { children: string }) {
   return (

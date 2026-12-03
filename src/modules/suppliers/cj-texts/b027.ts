@@ -10,7 +10,6 @@ const t = (name: string, short: string, intro: string, specs: string[], category
 const DOUBLON = "doublon fonctionnel d'un produit déjà retenu";
 const MARQUE = "accessoire dédié à une marque tierce ou marque citée dans le titre ou la fiche";
 const PRIX = "prix très au-dessus du marché pour ce type de produit";
-const HORS = "hors sujet pour la boutique ou la sous-catégorie";
 const VETEMENT = "vêtement : hors de l'offre de la boutique";
 const SECTEUR = "appareil électrique sur secteur : conformité CE non attestée par CJ";
 

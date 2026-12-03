@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element -- Images produits provenant des fournisseurs */
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireStaff, hasPermission } from "@/modules/auth/session";
