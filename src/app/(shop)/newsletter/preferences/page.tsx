@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Alert } from "@/components/ui/misc";
 import { TokenActionForm } from "@/components/shop/token-action-form";
-import { newsletterPreferencesAction } from "@/actions/public";
+import { newsletterPreferencesAction } from "@/actions/contactAction";
 import { TOPICS, findByPreferenceToken, parsePreferences } from "@/modules/newsletter/subscribers";
 import { getNavCategories } from "@/modules/catalog/repository";
 

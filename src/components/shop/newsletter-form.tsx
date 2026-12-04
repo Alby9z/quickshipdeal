@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useId } from "react";
 import { submitWithoutReset } from "@/lib/form-submit";
-import { subscribeNewsletterAction } from "@/actions/public";
+import { subscribeNewsletterAction } from "@/actions/contactAction";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

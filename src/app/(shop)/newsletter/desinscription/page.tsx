@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Alert } from "@/components/ui/misc";
 import { TokenActionForm } from "@/components/shop/token-action-form";
-import { unsubscribeNewsletterAction } from "@/actions/public";
+import { unsubscribeNewsletterAction } from "@/actions/contactAction";
 import { findByPreferenceToken } from "@/modules/newsletter/subscribers";
 
 export const metadata: Metadata = { title: "Désinscription", robots: { index: false } };

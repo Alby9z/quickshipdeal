@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { db } from "@/lib/db";
 import { Alert } from "@/components/ui/misc";
 import { TokenActionForm } from "@/components/shop/token-action-form";
-import { confirmNewsletterAction, unsubscribeNewsletterAction } from "@/actions/public";
+import { confirmNewsletterAction, unsubscribeNewsletterAction } from "@/actions/contactAction";
 
 export const metadata: Metadata = { title: "Newsletter", robots: { index: false } };
 export const dynamic = "force-dynamic";

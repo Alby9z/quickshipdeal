@@ -83,12 +83,22 @@ export const auth = betterAuth({
     defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
   },
   // Domaine principal + URLs générées par Vercel (alias de projet, branche, déploiement).
-  trustedOrigins: [
+    trustedOrigins: [
     siteUrl(),
-    ...[process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]
+    ...[
+      process.env.VERCEL_PROJECT_PRODUCTION_URL,
+      process.env.VERCEL_BRANCH_URL,
+      process.env.VERCEL_URL,
+    ]
       .filter((h): h is string => Boolean(h))
-      .map((h) => `https://${h}`),
-  ],
+      .map((h) => {
+        const url = h.startsWith("http://") || h.startsWith("https://")
+          ? h
+          : `https://${h}`;
+
+        return new URL(url).origin;
+      }),
+        ],
   databaseHooks: {
     user: {
       create: {
