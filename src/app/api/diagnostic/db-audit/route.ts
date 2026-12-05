@@ -2,10 +2,10 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { db, withConnectTimeout } from "@/lib/db";
-import { auditDatabaseUrl, databaseName, PRODUCTION_DATABASE_NAME, resolveDatabaseUrls } from "@/lib/db-url";
+import { auditDatabaseUrl, databaseName, neonEndpoint, ownerUrls, PRODUCTION_DATABASE_NAME, resolveDatabaseUrls } from "@/lib/db-url";
 
-// Lecture de la base de PRODUCTION avec le rôle qsd_audit_ro (lecture seule) quand il est configuré ;
-// sinon avec la connexion de l'application (cas historique : preview branchée sur la production).
+// En preview, la route lit la base de la PREVIEW (branche Neon dédiée) : aucune connexion à la production.
+// Ailleurs (non exposé : la route répond 404 hors preview), qsd_audit_ro si configuré.
 const auditUrl = auditDatabaseUrl();
 const auditDb = auditUrl ? new PrismaClient({ datasourceUrl: withConnectTimeout(auditUrl), log: ["error"] }) : db;
 
@@ -19,7 +19,7 @@ const auditDb = auditUrl ? new PrismaClient({ datasourceUrl: withConnectTimeout(
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-const KEY_SHA256 = "76b9f29d4e14f04dd9a81d5d8e4a92eb8bf33f7b89e76f59ba272377415499ab";
+const KEY_SHA256 = "76c28534ecdee28f1b3244d07711f2df732eabd5f7f294c0b254ce783a96f9e5";
 
 function authorized(key: string | null) {
   if (!key) return false;
@@ -266,43 +266,38 @@ function describeConnection() {
 }
 
 /**
- * Preuve d'isolation : écrit un marqueur dans la base de la PREVIEW, puis vérifie avec le rôle
- * d'audit (lecture seule, base de production) que la production ne le voit pas et refuse l'écriture.
- * Ne s'exécute que si la preview tourne sur une base qui n'est PAS celle de production.
+ * Preuve d'isolation, côté preview : la preview tourne sur la branche Neon « preview » (endpoint différent
+ * de la production), écrit / relit / supprime un marqueur dans SA base, et ne détient aucune connexion
+ * vers la production (le contrôle « la production ne voit pas le marqueur » se fait depuis Neon).
  */
 async function isolationProbe() {
-  const runtimeDb = databaseName(process.env.DATABASE_URL);
-  if (!auditUrl) return { ok: false, reason: "rôle d'audit non configuré (DB_ROLES_MANAGED) : production non joignable en lecture seule" };
-  if (!runtimeDb || runtimeDb === PRODUCTION_DATABASE_NAME) return { ok: false, reason: `la preview tourne sur la base « ${runtimeDb} » : test d'écriture refusé` };
-  const key = `isolation-probe-${Date.now()}`;
-  await db.appSetting.create({ data: { key, value: { probe: true } } });
-  const seenInPreview = (await db.appSetting.count({ where: { key } })) === 1;
-  const prod = await auditDb.$queryRawUnsafe<{ n: number; db: string; usr: string }[]>(
-    `SELECT (SELECT count(*)::int FROM "AppSetting" WHERE key = $1) AS n, current_database() AS db, current_user AS usr`,
-    key,
-  );
-  let prodWrite: string;
-  try {
-    await auditDb.$executeRawUnsafe(`INSERT INTO "AppSetting" (key, value, "updatedAt") VALUES ($1, '{}'::jsonb, now())`, key);
-    prodWrite = "ÉCHEC : écriture acceptée en production";
-  } catch (e) {
-    prodWrite = `refusée (${(e as Error).message.split("\n").pop()?.slice(0, 120)})`;
+  const runtime = resolveDatabaseUrls().runtime;
+  const prodEndpoints = [ownerUrls().pooled, ownerUrls().direct].map(neonEndpoint).filter(Boolean);
+  const previewEndpoint = neonEndpoint(runtime);
+  const runtimeDb = databaseName(runtime);
+  if (!previewEndpoint || prodEndpoints.includes(previewEndpoint) || runtimeDb === PRODUCTION_DATABASE_NAME) {
+    return { ok: false, reason: "la preview ne tourne pas sur sa branche dédiée : test d'écriture refusé" };
   }
-  // Le rôle de la preview n'a aucun droit sur les tables de production.
-  const previewRole = (await db.$queryRawUnsafe<{ usr: string }[]>(`SELECT current_user AS usr`))[0]?.usr ?? "";
-  const rights = await auditDb.$queryRawUnsafe<{ tables: number; readable: number; writable: number }[]>(
-    `SELECT count(*)::int AS tables,
-            count(*) FILTER (WHERE has_table_privilege($1, c.oid, 'SELECT'))::int AS readable,
-            count(*) FILTER (WHERE has_table_privilege($1, c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE'))::int AS writable
-     FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'`,
-    previewRole,
-  );
+  const key = `isolation-probe-${Date.now()}`;
+  const who = (await db.$queryRawUnsafe<{ usr: string; db: string }[]>(`SELECT current_user AS usr, current_database() AS db`))[0];
+  await db.appSetting.create({ data: { key, value: { probe: true } } });
+  const markerRead = (await db.appSetting.count({ where: { key } })) === 1;
+  await db.appSetting.update({ where: { key }, data: { value: { probe: "updated" } } });
   await db.appSetting.delete({ where: { key } });
-  const p = prod[0];
+  const markerRemoved = (await db.appSetting.count({ where: { key } })) === 0;
+  let ddl: string;
+  try {
+    await db.$executeRawUnsafe(`CREATE TABLE isolation_ddl_probe (x int)`);
+    await db.$executeRawUnsafe(`DROP TABLE isolation_ddl_probe`);
+    ddl = "ÉCHEC : DDL acceptée pour le rôle d'exécution";
+  } catch (e) {
+    ddl = `refusée (${(e as Error).message.split("\n").pop()?.slice(0, 120)})`;
+  }
   return {
-    ok: seenInPreview && p?.n === 0 && prodWrite.startsWith("refusée") && rights[0]?.readable === 0 && rights[0]?.writable === 0,
-    preview: { database: runtimeDb, role: previewRole, markerWritten: seenInPreview, markerRemoved: true },
-    production: { database: p?.db, auditRole: p?.usr, markerVisible: p?.n, writeAttempt: prodWrite, previewRoleRights: rights[0] },
+    ok: markerRead && markerRemoved && ddl.startsWith("refusée") && !auditUrl,
+    marker: key,
+    preview: { endpoint: previewEndpoint, database: who?.db, role: who?.usr, markerWritten: true, markerRead, markerUpdated: true, markerRemoved, ddl },
+    production: { endpoints: prodEndpoints, connectionFromPreview: auditUrl ? "PRÉSENTE (anormal)" : "aucune" },
   };
 }
 
