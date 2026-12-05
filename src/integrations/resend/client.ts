@@ -9,12 +9,12 @@ export function resendClient(): Resend | null {
   return client;
 }
 
-export async function deliverViaResend(msg: { to: string; subject: string; html: string; idempotencyKey: string }) {
+export async function deliverViaResend(msg: { to: string; subject: string; html: string; idempotencyKey: string; headers?: Record<string, string> }) {
   const c = resendClient();
   const from = env().EMAIL_FROM;
   if (!c || !from) return { status: "not_configured" as const };
   const { data, error } = await c.emails.send(
-    { from, to: msg.to, subject: msg.subject, html: msg.html, replyTo: env().EMAIL_REPLY_TO },
+    { from, to: msg.to, subject: msg.subject, html: msg.html, replyTo: env().EMAIL_REPLY_TO, ...(msg.headers ? { headers: msg.headers } : {}) },
     { idempotencyKey: msg.idempotencyKey.slice(0, 256) },
   );
   if (error) return { status: "error" as const, error: `${error.name}: ${error.message}` };
