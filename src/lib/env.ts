@@ -45,6 +45,8 @@ const schema = z.object({
   TRACK17_API_KEY: optional,
   AFTERSHIP_API_KEY: optional,
   API_V1_TOKEN: optional,
+  // Flux catalogue en lecture seule pour l'AI Marketing Manager (produits publiés uniquement, aucune donnée client).
+  MARKETING_FEED_TOKEN: optional,
   SENTRY_DSN: optional,
   LOG_LEVEL: z.string().default("info"),
 });
@@ -82,6 +84,7 @@ export function integrationStatus() {
     track17: Boolean(e.TRACK17_API_KEY),
     aftership: Boolean(e.AFTERSHIP_API_KEY),
     apiV1: Boolean(e.API_V1_TOKEN),
+    marketingFeed: Boolean(e.MARKETING_FEED_TOKEN && e.MARKETING_FEED_TOKEN.length >= 32),
     sentry: Boolean(e.SENTRY_DSN),
   } as const;
 }
