@@ -3,12 +3,13 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { lowStockAlerts, operationalAlerts, publishScheduledPosts, reconcilePendingOrders, remindAbandonedCarts, syncTracking } from "@/modules/maintenance/service";
 import { syncCjTracking } from "@/modules/suppliers/cj-tracking";
+import { retryPendingEmails } from "@/modules/emails/service";
 
 /**
  * Maintenance planifiée (toutes les 15 min) — remplace le worker Redis, absent en production :
  * paiements en attente (rapprochement Stripe, libération du stock), articles de blog programmés,
  * suivi des colis CJ, alertes stock et alertes opérationnelles (commandes bloquées, colis en retard,
- * échéances de remboursement, e-mails en échec).
+ * échéances de remboursement, e-mails en échec) et nouvelles tentatives d'envoi des e-mails.
  * Fonction privée déclenchée uniquement par le planificateur Vercel (vercel.json).
  */
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ const TASKS: [string, () => Promise<unknown>][] = [
   ["lowStockAlerts", () => lowStockAlerts()],
   ["operationalAlerts", () => operationalAlerts()],
   ["remindAbandonedCarts", () => remindAbandonedCarts()],
+  ["retryPendingEmails", () => retryPendingEmails()],
 ];
 
 export const POST = handleSchedule(async (meta) => {
