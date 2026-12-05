@@ -51,6 +51,14 @@ describe("choix de la base", () => {
     expect(() => resolveDatabaseUrls({ ...base, ...neondb, VERCEL_ENV: "preview" })).toThrow(/neondb/);
   });
 
+  it("preview sans variables de production (DATABASE_EU_* retirées de Preview) : fonctionne", () => {
+    // Le build exporte DATABASE_URL / DIRECT_URL = URL de la preview ; elles ne doivent pas être prises pour la production.
+    const env = { ...branch, VERCEL_ENV: "preview", DATABASE_URL: branch.PREVIEW_DATABASE_URL_UNPOOLED, DIRECT_URL: branch.PREVIEW_DATABASE_URL_UNPOOLED };
+    const r = resolveDatabaseUrls(env);
+    expect(r.runtime).toBe(branch.PREVIEW_DATABASE_URL);
+    expect(r.direct).toBe(branch.PREVIEW_DATABASE_URL_UNPOOLED);
+  });
+
   it("le diagnostic ne se connecte jamais à la production depuis une preview", () => {
     expect(auditDatabaseUrl({ ...base, ...branch, VERCEL_ENV: "preview", DB_ROLES_MANAGED: "1", AUDIT_DATABASE_URL: base.DATABASE_EU_DATABASE_URL })).toBeUndefined();
     const url = auditDatabaseUrl({ ...base, VERCEL_ENV: "production", DB_ROLES_MANAGED: "1" })!;

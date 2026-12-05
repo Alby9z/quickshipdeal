@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { db, withConnectTimeout } from "@/lib/db";
-import { auditDatabaseUrl, databaseName, neonEndpoint, ownerUrls, PRODUCTION_DATABASE_NAME, resolveDatabaseUrls } from "@/lib/db-url";
+import { auditDatabaseUrl, databaseName, neonEndpoint, PRODUCTION_DATABASE_NAME, productionEndpoints, resolveDatabaseUrls } from "@/lib/db-url";
 
 // En preview, la route lit la base de la PREVIEW (branche Neon dédiée) : aucune connexion à la production.
 // Ailleurs (non exposé : la route répond 404 hors preview), qsd_audit_ro si configuré.
@@ -272,7 +272,7 @@ function describeConnection() {
  */
 async function isolationProbe() {
   const runtime = resolveDatabaseUrls().runtime;
-  const prodEndpoints = [ownerUrls().pooled, ownerUrls().direct].map(neonEndpoint).filter(Boolean);
+  const prodEndpoints = [...new Set(productionEndpoints())];
   const previewEndpoint = neonEndpoint(runtime);
   const runtimeDb = databaseName(runtime);
   if (!previewEndpoint || prodEndpoints.includes(previewEndpoint) || runtimeDb === PRODUCTION_DATABASE_NAME) {
