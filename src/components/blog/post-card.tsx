@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { Newspaper } from "lucide-react";
 import { formatDate } from "@/lib/utils";
@@ -10,7 +11,7 @@ export function PostCard({ post, featured = false }: { post: Post; featured?: bo
     <article className={`group overflow-hidden rounded-2xl border border-line bg-white shadow-card ${featured ? "lg:grid lg:grid-cols-2" : ""}`}>
       <Link href={`/blog/${post.slug}`} className={`relative block bg-surface ${featured ? "aspect-[16/10] lg:aspect-auto lg:min-h-80" : "aspect-[16/10]"}`} tabIndex={-1} aria-hidden>
         {post.coverUrl ? (
-          <Image src={post.coverUrl} alt="" fill sizes={featured ? "(min-width:1024px) 50vw, 100vw" : "(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw"} className="object-cover transition duration-300 group-hover:scale-[1.03]" priority={featured} />
+          <Image src={post.coverUrl} unoptimized={!isAllowedImageUrl(post.coverUrl)} alt="" fill sizes={featured ? "(min-width:1024px) 50vw, 100vw" : "(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw"} className="object-cover transition duration-300 group-hover:scale-[1.03]" priority={featured} />
         ) : (
           <span className="flex h-full items-center justify-center text-muted"><Newspaper className="size-10" /></span>
         )}

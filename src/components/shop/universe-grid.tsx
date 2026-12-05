@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
 import { db } from "@/lib/db";
@@ -57,6 +58,7 @@ export function UniverseGrid({
             {c.imageUrl ? (
               <Image
                 src={c.imageUrl}
+                unoptimized={!isAllowedImageUrl(c.imageUrl)}
                 alt=""
                 fill
                 sizes="(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw"

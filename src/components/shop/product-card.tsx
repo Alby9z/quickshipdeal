@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { ImageOff, Star } from "lucide-react";
 import type { ProductCardData } from "@/modules/catalog/repository";
@@ -23,7 +24,7 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
     <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-lift">
       <Link href={`/produit/${product.slug}`} className="relative block aspect-square overflow-hidden bg-surface" aria-label={product.name}>
         {product.image ? (
-          <Image src={product.image.url} alt={product.image.alt} fill sizes="(min-width:1024px) 25vw, (min-width:640px) 33vw, 50vw" className="object-cover transition duration-500 group-hover:scale-105" priority={priority} />
+          <Image src={product.image.url} unoptimized={!isAllowedImageUrl(product.image.url)} alt={product.image.alt} fill sizes="(min-width:1024px) 25vw, (min-width:640px) 33vw, 50vw" className="object-cover transition duration-500 group-hover:scale-105" priority={priority} />
         ) : (
           <div className="grid size-full place-items-center text-muted"><ImageOff aria-hidden /></div>
         )}

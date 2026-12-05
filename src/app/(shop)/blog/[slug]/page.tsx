@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -68,7 +69,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
         <h1 className="mt-3 text-3xl font-extrabold leading-tight sm:text-4xl">{p.title}</h1>
         <p className="mt-3 text-sm text-muted">{formatDate(p.publishAt ?? p.createdAt)} · {readingMinutes(p.content)} min de lecture{p.updatedAt.getTime() - (p.publishAt ?? p.createdAt).getTime() > 86_400_000 ? ` · mis à jour le ${formatDate(p.updatedAt)}` : ""}</p>
         {p.excerpt && <p className="mt-5 text-lg text-ink/80">{p.excerpt}</p>}
-        {p.coverUrl && <div className="relative mt-6 aspect-[16/9] overflow-hidden rounded-2xl bg-surface"><Image src={p.coverUrl} alt={p.coverAlt ?? ""} fill priority sizes="(min-width:768px) 768px, 100vw" className="object-cover" /></div>}
+        {p.coverUrl && <div className="relative mt-6 aspect-[16/9] overflow-hidden rounded-2xl bg-surface"><Image src={p.coverUrl} unoptimized={!isAllowedImageUrl(p.coverUrl)} alt={p.coverAlt ?? ""} fill priority sizes="(min-width:768px) 768px, 100vw" className="object-cover" /></div>}
         <div className="mt-8"><Markdown>{p.content}</Markdown></div>
         {p.tags.length > 0 && <p className="mt-8 flex flex-wrap gap-2">{p.tags.map((t) => <Link key={t} href={`/blog?tag=${encodeURIComponent(t)}`} className="rounded-full bg-surface px-3 py-1 text-xs">#{t}</Link>)}</p>}
       </article>

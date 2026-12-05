@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { IMAGE_HOST_PATTERNS } from "./src/lib/image-hosts";
 
 const isDev = process.env.NODE_ENV !== "production";
 const s3Public = process.env.S3_PUBLIC_URL ? new URL(process.env.S3_PUBLIC_URL) : null;
@@ -38,9 +39,11 @@ const config: NextConfig = {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
       ...(s3Public ? [{ protocol: s3Public.protocol.replace(":", "") as "https" | "http", hostname: s3Public.hostname }] : []),
-      { protocol: "https", hostname: "**" },
+      ...IMAGE_HOST_PATTERNS.map((hostname) => ({ protocol: "https" as const, hostname })),
     ],
   },
+  // URL publique (non secrète) du stockage S3, lue aussi côté navigateur par isAllowedImageUrl.
+  env: { S3_PUBLIC_URL: process.env.S3_PUBLIC_URL ?? "" },
   experimental: { serverActions: { bodySizeLimit: "2mb" } },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

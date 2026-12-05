@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { CatalogView, type SearchParams } from "@/components/shop/catalog-view";
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
 import { JsonLd, breadcrumbJsonLd } from "@/modules/seo/jsonld";
@@ -49,7 +50,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           </div>
           {c.imageUrl && (
             <div className="relative hidden aspect-square w-40 overflow-hidden rounded-2xl border border-white/15 bg-white sm:block lg:w-52">
-              <Image src={c.imageUrl} alt="" fill priority sizes="208px" className="object-cover" />
+              <Image src={c.imageUrl} unoptimized={!isAllowedImageUrl(c.imageUrl)} alt="" fill priority sizes="208px" className="object-cover" />
             </div>
           )}
         </div>
@@ -62,7 +63,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <li key={s.id}>
                 <Link href={`/categorie/${s.slug}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white transition hover:border-night-900/30 hover:shadow-card">
                   <span className="relative block aspect-square w-full overflow-hidden bg-surface">
-                    {s.imageUrl ? <Image src={s.imageUrl} alt="" fill sizes="(min-width:1280px) 200px, (min-width:640px) 30vw, 45vw" className="object-cover transition duration-300 group-hover:scale-105" /> : <ShoppingBag className="absolute inset-0 m-auto size-8 text-muted" aria-hidden />}
+                    {s.imageUrl ? <Image src={s.imageUrl} unoptimized={!isAllowedImageUrl(s.imageUrl)} alt="" fill sizes="(min-width:1280px) 200px, (min-width:640px) 30vw, 45vw" className="object-cover transition duration-300 group-hover:scale-105" /> : <ShoppingBag className="absolute inset-0 m-auto size-8 text-muted" aria-hidden />}
                   </span>
                   <span className="px-3 py-2.5 text-sm font-semibold leading-tight text-night-900">{s.name}</span>
                 </Link>

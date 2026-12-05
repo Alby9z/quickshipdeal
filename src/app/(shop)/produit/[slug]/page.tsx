@@ -16,6 +16,7 @@ import { customerReference } from "@/modules/catalog/public-reference";
 import { Markdown } from "@/components/shop/markdown";
 import { TrackView } from "@/components/shop/recently-viewed";
 import { JsonLd, breadcrumbJsonLd } from "@/modules/seo/jsonld";
+import { productJsonLd } from "@/modules/seo/product-jsonld";
 
 export const revalidate = 60;
 
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     description: p.seo?.description ?? p.shortDescription ?? undefined,
     alternates: { canonical: `/produit/${p.slug}` },
     robots: p.seo?.noIndex ? { index: false, follow: true } : undefined,
-    openGraph: { title: p.name, description: p.shortDescription ?? undefined, images: img ? [{ url: img.url, alt: img.alt }] : undefined, type: "website" },
+    openGraph: { title: p.name, description: p.shortDescription ?? undefined, images: img ? [{ url: img.url, alt: p.name }] : undefined, type: "website" },
     twitter: { card: img ? "summary_large_image" : "summary" },
   };
 }
@@ -36,12 +37,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const p = await getProductBySlug((await params).slug);
   if (!p) notFound();
-  const [reviews, related, user, tax, frRate] = await Promise.all([
+  const [reviews, related, user, tax, frRate, store] = await Promise.all([
     getApprovedReviews(p.id),
     getRelatedProducts(p.id, p.primaryCategoryId),
     getCurrentUser(),
     getSetting("tax"),
     db.shippingRate.findFirst({ where: { isActive: true, countries: { has: "FR" } }, orderBy: [{ position: "asc" }, { priceCents: "asc" }], select: { priceCents: true, freeAboveCents: true } }),
+    getSetting("store"),
   ]);
   const [inWishlist, supplierRows] = await Promise.all([
     user ? db.wishlistItem.findFirst({ where: { productId: p.id, wishlist: { userId: user.id } }, select: { id: true } }).then(Boolean) : false,
@@ -49,7 +51,6 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     db.supplierProduct.findMany({ where: { productId: p.id }, select: { variantId: true, stockQuantity: true, rawData: true } }),
   ]);
   const avail = AVAILABILITY_LABELS[p.availability];
-  const purchasable = p.availability !== "OUT_OF_STOCK" && p.availability !== "DISCONTINUED";
   const supplierFor = (variantId: string | null) => supplierRows.find((r) => r.variantId === variantId);
   const sellableQty = (inv: { quantity: number; reserved: number } | null | undefined, supplierStock: number | null | undefined) =>
     p.trackInventory && inv ? Math.max(0, inv.quantity - inv.reserved) : (supplierStock ?? null);
@@ -83,25 +84,25 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     ...(p.primaryCategory ? [{ name: p.primaryCategory.name, path: `/categorie/${p.primaryCategory.slug}` }] : []),
     { name: p.name, path: `/produit/${p.slug}` },
   ];
-  const productLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
+  const productLd = productJsonLd({
+    url: `${siteUrl()}/produit/${p.slug}`,
     name: p.name,
-    ...(reference ? { sku: reference } : {}),
-    description: p.shortDescription ?? undefined,
-    image: p.images.map((i) => i.url),
-    ...(p.brand ? { brand: { "@type": "Brand", name: p.brand } } : {}),
-    offers: {
-      "@type": "Offer",
-      url: `${siteUrl()}/produit/${p.slug}`,
-      priceCurrency: p.currency,
-      price: (p.price.unitCents / 100).toFixed(2),
-      availability: purchasable ? (p.availability === "ON_ORDER" ? "https://schema.org/BackOrder" : "https://schema.org/InStock") : "https://schema.org/OutOfStock",
-      itemCondition: "https://schema.org/NewCondition",
-      ...(p.saleEndsAt && p.price.onSale ? { priceValidUntil: p.saleEndsAt.toISOString().slice(0, 10) } : {}),
-    },
-    ...(p.ratingCount > 0 && p.ratingAverage ? { aggregateRating: { "@type": "AggregateRating", ratingValue: p.ratingAverage.toFixed(1), reviewCount: p.ratingCount } } : {}),
-  };
+    description: p.shortDescription,
+    sku: reference,
+    brand: p.brand,
+    images: p.images.map((i) => i.url),
+    currency: p.currency,
+    priceCents: p.price.unitCents,
+    availability: p.availability,
+    saleEndsAt: p.saleEndsAt,
+    onSale: p.price.onSale,
+    ratingAverage: p.ratingAverage,
+    ratingCount: p.ratingCount,
+    shippingRate: frRate,
+    leadTimeMinDays: p.leadTimeMinDays,
+    leadTimeMaxDays: p.leadTimeMaxDays,
+    returnWindowDays: store.returnWindowDays,
+  });
 
   return (
     <>

@@ -1,6 +1,7 @@
 import { customerReference } from "@/modules/catalog/public-reference";
 import type { Metadata } from "next";
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { ArrowRight, ShoppingBag } from "lucide-react";
 import { getCartView } from "@/modules/cart/service";
@@ -29,7 +30,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
             <ul className="divide-y divide-line rounded-2xl border border-line bg-white">
               {cart.lines.map((l) => (
                 <li key={l.id} className="flex gap-4 p-4">
-                  <div className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-surface">{l.image && <Image src={l.image.url} alt={l.image.alt} fill sizes="96px" className="object-cover" />}</div>
+                  <div className="relative size-24 shrink-0 overflow-hidden rounded-xl bg-surface">{l.image && <Image src={l.image.url} unoptimized={!isAllowedImageUrl(l.image.url)} alt={l.image.alt} fill sizes="96px" className="object-cover" />}</div>
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <Link href={`/produit/${l.slug}`} className="font-semibold text-night-900 hover:text-electric-500">{l.name}</Link>
                     {l.variantName && <p className="text-xs text-muted">{l.variantName}</p>}

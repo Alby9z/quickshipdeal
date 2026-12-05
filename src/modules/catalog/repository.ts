@@ -55,7 +55,8 @@ export function toCard(p: CardRow): ProductCardData {
     name: p.name,
     sku: p.sku,
     category: p.primaryCategory,
-    image: img ? { url: img.url, alt: img.alt } : null,
+    // Texte alternatif en français : le nom du produit (les textes importés de CJ sont souvent en anglais).
+    image: img ? { url: img.url, alt: p.name } : null,
     price: effectivePrice({ ...p, promotions: promoInputs(p.promotions) }),
     availability: p.availability,
     ratingAverage: p.ratingCount > 0 ? p.ratingAverage : null,

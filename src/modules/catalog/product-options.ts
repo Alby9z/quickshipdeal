@@ -105,7 +105,8 @@ export function buildProductOptions(p: ProductInput): ProductOptions {
     index.set(k, images.length - 1);
     return images.length - 1;
   };
-  for (const img of p.images) addImage(img.url, img.alt || p.name);
+  // Texte alternatif en français, dérivé du nom du produit (les textes importés de CJ sont souvent en anglais).
+  for (const [i, img] of p.images.entries()) addImage(img.url, i === 0 ? p.name : `${p.name} — photo ${i + 1}`);
 
   const sellable = p.variants.filter((v) => v.availability !== "DISCONTINUED");
   const productDown = unavailable(p.availability);
