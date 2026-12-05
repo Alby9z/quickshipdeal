@@ -40,14 +40,23 @@ export function neonEndpoint(url: string | undefined) {
   }
 }
 
+/** Endpoints Neon de production déclarés par l'intégration (DATABASE_EU_*), sans DATABASE_URL / DIRECT_URL. */
+export function productionEndpoints(env: Env = process.env) {
+  return [env.DATABASE_EU_DATABASE_URL, env.DATABASE_EU_URL, env.DATABASE_EU_DATABASE_URL_UNPOOLED, env.DATABASE_EU_URL_UNPOOLED]
+    .map(neonEndpoint)
+    .filter((e): e is string => Boolean(e));
+}
+
 /** Connexions de la branche Neon preview, ou null hors preview. Lève une erreur si la config est absente ou vise la production. */
 export function previewBranchUrls(env: Env = process.env) {
   if (env.VERCEL_ENV !== "preview") return null;
   const runtime = env.PREVIEW_DATABASE_URL?.trim();
   const direct = env.PREVIEW_DATABASE_URL_UNPOOLED?.trim();
   if (!runtime || !direct) throw new Error("Preview : PREVIEW_DATABASE_URL et PREVIEW_DATABASE_URL_UNPOOLED (branche Neon preview) sont obligatoires ; la base de production n'est jamais utilisée.");
-  const prod = ownerUrls(env);
-  const prodEndpoints = new Set([neonEndpoint(prod.pooled), neonEndpoint(prod.direct)].filter(Boolean));
+  // Endpoints de production connus : uniquement les variables de l'intégration Neon (DATABASE_EU_*), qui
+  // peuvent être absentes en Preview. DATABASE_URL / DIRECT_URL ne comptent pas : en preview, le build et
+  // l'application les remplissent eux-mêmes avec l'URL de la branche preview.
+  const prodEndpoints = new Set(productionEndpoints(env));
   for (const url of [runtime, direct]) {
     const ep = neonEndpoint(url);
     if (!ep || prodEndpoints.has(ep)) throw new Error("Preview : l'URL de base pointe vers l'endpoint de production : refusé.");
