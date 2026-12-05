@@ -1,17 +1,21 @@
 import { NextResponse } from "next/server";
+import { diagnosticAllowed } from "@/lib/diagnostic-auth";
 import { cjRequest, cjTokenInfo, CjApiError } from "@/integrations/cj/client";
 import { fetchCjCategories, getCjProduct, searchCjProducts } from "@/integrations/cj/catalog";
 
 /**
  * Diagnostic de la connexion CJ, en LECTURE SEULE (aucun produit importé, aucune commande).
- * Disponible uniquement sur les déploiements Preview, protégés par l'authentification Vercel :
- * en production, la route répond 404. Aucune clé ni aucun jeton n'est renvoyé.
+ * Disponible uniquement sur les déploiements Preview, avec la même clé que /api/diagnostic/cj-import
+ * (en-tête x-diagnostic-key) : sans elle, n'importe qui trouvant l'URL d'une Preview pouvait interroger
+ * l'API CJ avec la clé de la boutique. En production, la route répond 404. Aucune clé ni jeton n'est renvoyé.
  */
+// Empreinte SHA-256 de la clé de diagnostic CJ (identique à /api/diagnostic/cj-import).
+const KEY_SHA256 = "b82baf00db518c5fb2319d4f021f85232d8636dc8c437cca0dd8e6675e047ded";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(req: Request) {
-  if (process.env.VERCEL_ENV !== "preview") return new NextResponse("Not found", { status: 404 });
+  if (!diagnosticAllowed(req, KEY_SHA256)) return new NextResponse("Not found", { status: 404 });
   const params = new URL(req.url).searchParams;
   const keyword = params.get("q") ?? undefined;
   // Mode « candidats » (lecture seule) : pour chaque mot-clé séparé par « | », les produits CJ

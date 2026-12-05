@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { diagnosticAllowed } from "@/lib/diagnostic-auth";
 import { after, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { audit } from "@/modules/audit/service";
@@ -32,12 +32,6 @@ const KEY_SHA256 = "b82baf00db518c5fb2319d4f021f85232d8636dc8c437cca0dd8e6675e04
 const MARGIN_PERCENT_BPS = 15_000; // +150 % → prix de vente = coût × 2,5 (décision de l'exploitant)
 const USD_TO_EUR = 0.92; // taux fixé par l'exploitant le 01/12/2026
 
-function authorized(key: string | null) {
-  if (!key) return false;
-  const a = createHash("sha256").update(key).digest();
-  const b = Buffer.from(KEY_SHA256, "hex");
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 async function cjSupplier() {
   return db.supplier.findFirst({ where: { type: "CJDROPSHIPPING", deletedAt: null }, orderBy: { createdAt: "asc" } });
@@ -55,9 +49,8 @@ async function curatedOutcomes(supplierId: string) {
 }
 
 export async function GET(req: Request) {
-  if (process.env.VERCEL_ENV !== "preview") return new NextResponse("Not found", { status: 404 });
+  if (!diagnosticAllowed(req, KEY_SHA256)) return new NextResponse("Not found", { status: 404 });
   const params = new URL(req.url).searchParams;
-  if (!authorized(params.get("key"))) return new NextResponse("Not found", { status: 404 });
   const action = params.get("action") ?? "status";
   let supplier = await cjSupplier();
   if (!supplier && action === "setup") {
