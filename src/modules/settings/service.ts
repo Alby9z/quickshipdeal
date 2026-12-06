@@ -127,7 +127,16 @@ export const newsletterSchema = z.object({
 });
 export type NewsletterSettings = z.infer<typeof newsletterSchema>;
 
-const schemas = { newsletter: newsletterSchema, security: securitySchema, business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
+/**
+ * Conservation des données (RGPD). La purge automatique est coupée par défaut : la tâche planifiée
+ * se contente alors de compter ce qui serait supprimé. L'exploitant l'active après relecture des durées.
+ */
+export const privacySchema = z.object({
+  purgeEnabled: z.boolean().default(false),
+});
+export type PrivacySettings = z.infer<typeof privacySchema>;
+
+const schemas = { privacy: privacySchema, newsletter: newsletterSchema, security: securitySchema, business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
 type Key = keyof typeof schemas;
 type Value<K extends Key> = z.infer<(typeof schemas)[K]>;
 

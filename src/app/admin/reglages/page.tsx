@@ -4,8 +4,9 @@ import { AdminTitle, Panel } from "@/components/admin/ui";
 import { AdminForm } from "@/components/admin/action-form";
 import { Input, Select, Checkbox, Field, Textarea } from "@/components/ui/form";
 import { Alert, Badge } from "@/components/ui/misc";
-import { saveBusinessSettingsAction, saveTaxSettingsAction, saveStoreSettingsAction, saveSecuritySettingsAction } from "@/actions/admin-content";
+import { saveBusinessSettingsAction, saveTaxSettingsAction, saveStoreSettingsAction, saveSecuritySettingsAction, savePrivacySettingsAction } from "@/actions/admin-content";
 import { integrationStatus } from "@/lib/env";
+import { previewPurge, RETENTION_DAYS } from "@/modules/privacy/retention";
 
 export const metadata = { title: "Paramètres" };
 
@@ -27,9 +28,16 @@ const INTEGRATIONS: [string, keyof ReturnType<typeof integrationStatus>, string]
   ["API REST v1", "apiV1", "API_V1_TOKEN"], ["Sentry", "sentry", "SENTRY_DSN"],
 ];
 
+const RETENTION_LABELS: Record<keyof typeof RETENTION_DAYS, string> = {
+  expiredSessions: "Sessions de connexion expirées", expiredVerifications: "Jetons de vérification expirés", rateLimits: "Compteurs anti-abus",
+  carts: "Paniers sans compte, paniers convertis ou fusionnés", recentlyViewed: "Produits consultés récemment", unconfirmedNewsletter: "Inscriptions newsletter non confirmées",
+  emailPayload: "Contenu des e-mails envoyés (effacé, ligne conservée)", emailLog: "Journal des e-mails", webhookEvents: "Événements de webhook traités",
+  notifications: "Notifications", auditIp: "Adresse IP du journal d'audit (effacée, ligne conservée)",
+};
+
 export default async function Settings() {
   await requireStaff("settings:write");
-  const [b, t, s, sec, checklist] = await Promise.all([getSetting("business"), getSetting("tax"), getSetting("store"), getSetting("security"), launchChecklist()]);
+  const [b, t, s, sec, privacy, wouldPurge, checklist] = await Promise.all([getSetting("business"), getSetting("tax"), getSetting("store"), getSetting("security"), getSetting("privacy"), previewPurge(), launchChecklist()]);
   const st = integrationStatus();
   return (
     <div className="space-y-6">
@@ -92,6 +100,23 @@ export default async function Settings() {
         </p>
         <AdminForm action={saveSecuritySettingsAction} submit="Enregistrer">
           <Checkbox name="adminRequire2fa" label="Exiger la 2FA pour tous les comptes de l'équipe" defaultChecked={sec.adminRequire2fa} />
+        </AdminForm>
+      </Panel>
+      <Panel title="Conservation des données (RGPD)">
+        <p className="mb-3 text-sm text-muted">
+          La maintenance (toutes les 15 min) applique ces durées une fois la purge activée. Tant qu&apos;elle est désactivée, rien n&apos;est supprimé.
+          Commandes, paiements, factures, comptes clients et demandes de SAV ne sont jamais purgés automatiquement.
+        </p>
+        <table className="mb-3 w-full text-sm">
+          <thead><tr className="text-left text-muted"><th>Données</th><th>Conservation</th><th>Concernées aujourd&apos;hui</th></tr></thead>
+          <tbody>
+            {(Object.keys(RETENTION_DAYS) as (keyof typeof RETENTION_DAYS)[]).map((k) => (
+              <tr key={k} className="border-t border-line"><td>{RETENTION_LABELS[k]}</td><td>{RETENTION_DAYS[k]} j</td><td>{wouldPurge[k]}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <AdminForm action={savePrivacySettingsAction} submit="Enregistrer">
+          <Checkbox name="purgeEnabled" label="Activer la purge automatique (suppression définitive)" defaultChecked={privacy.purgeEnabled} />
         </AdminForm>
       </Panel>
       <Panel title="Intégrations">

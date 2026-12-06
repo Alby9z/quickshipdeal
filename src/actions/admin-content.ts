@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { slugify } from "@/lib/utils";
 import { audit } from "@/modules/audit/service";
-import { businessSchema, taxSchema, storeSchema, securitySchema, setSetting, getSetting, vatModeChangeError } from "@/modules/settings/service";
+import { businessSchema, taxSchema, storeSchema, securitySchema, privacySchema, setSetting, getSetting, vatModeChangeError } from "@/modules/settings/service";
 import { ROLES, type PermissionKey } from "@/modules/auth/permissions";
 import type { ContentStatus } from "@prisma/client";
 
@@ -131,6 +131,13 @@ export const saveSecuritySettingsAction = adminAction("settings:write", async (u
   await setSetting("security", v, user.id);
   await audit({ actorId: user.id, action: "settings.security", entityType: "AppSetting", entityId: "security", changes: v });
   return { message: v.adminRequire2fa ? "2FA désormais obligatoire pour l'équipe" : "2FA facultative pour l'équipe", revalidate: ["/admin/reglages"] };
+});
+
+export const savePrivacySettingsAction = adminAction("settings:write", async (user, f) => {
+  const v = privacySchema.parse({ purgeEnabled: bool(f, "purgeEnabled") });
+  await setSetting("privacy", v, user.id);
+  await audit({ actorId: user.id, action: "settings.privacy", entityType: "AppSetting", entityId: "privacy", changes: v });
+  return { message: v.purgeEnabled ? "Purge automatique activée" : "Purge automatique désactivée (simple comptage)", revalidate: ["/admin/reglages"] };
 });
 
 // ─────────── Administrateurs et rôles ───────────
