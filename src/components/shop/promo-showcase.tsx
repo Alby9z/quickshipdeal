@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { ArrowRight, ImageOff, Tag } from "lucide-react";
 import type { ProductCardData } from "@/modules/catalog/repository";
@@ -37,7 +38,7 @@ function OfferCard({ product, large = false }: { product: ProductCardData; large
   return (
     <article className={`group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-card transition hover:-translate-y-0.5 hover:shadow-lift ${large ? "lg:row-span-2" : ""}`}>
       <Link href={`/produit/${p.slug}`} className={`relative block overflow-hidden bg-surface ${large ? "aspect-square lg:aspect-auto lg:flex-1" : "aspect-square"}`} aria-label={p.name}>
-        {p.image ? <Image src={p.image.url} alt={p.image.alt} fill sizes={large ? "(min-width:1024px) 40vw, 100vw" : "(min-width:768px) 20vw, 50vw"} className="object-cover transition duration-500 group-hover:scale-105" /> : <div className="grid size-full place-items-center text-muted"><ImageOff aria-hidden /></div>}
+        {p.image ? <Image src={p.image.url} unoptimized={!isAllowedImageUrl(p.image.url)} alt={p.image.alt} fill sizes={large ? "(min-width:1024px) 40vw, 100vw" : "(min-width:768px) 20vw, 50vw"} className="object-cover transition duration-500 group-hover:scale-105" /> : <div className="grid size-full place-items-center text-muted"><ImageOff aria-hidden /></div>}
         <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
           <span className="inline-flex items-center gap-1 rounded-full bg-night-900 px-2.5 py-1 text-xs font-bold text-white"><Tag className="size-3" aria-hidden /> {p.offer?.label ?? "Promo"}</span>
           {p.price.discountPercent != null && <span className="rounded-full bg-orange-500 px-2.5 py-1 text-xs font-extrabold text-white">−{p.price.discountPercent} %</span>}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight, Clock, Expand, Heart, ImageOff, Minus, Plus } from "lucide-react";
 import { AddToCartButton } from "./add-to-cart-button";
@@ -179,7 +180,7 @@ function ProductGallery({ images, active, onSelect, onOpen, productName }: { ima
             }
           }}
         >
-          <Image key={img.url} src={img.url} alt={img.alt} fill priority sizes="(min-width:1024px) 50vw, 100vw" className="object-contain p-2 transition duration-300 sm:p-4" />
+          <Image key={img.url} src={img.url} unoptimized={!isAllowedImageUrl(img.url)} alt={img.alt} fill priority sizes="(min-width:1024px) 50vw, 100vw" className="object-contain p-2 transition duration-300 sm:p-4" />
           <span className="pointer-events-none absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-night-900/75 px-3 py-1.5 text-xs font-semibold text-white opacity-90 transition sm:opacity-0 sm:group-hover:opacity-100">
             <Expand className="size-3.5" aria-hidden /> Agrandir
           </span>
@@ -197,7 +198,7 @@ function ProductGallery({ images, active, onSelect, onOpen, productName }: { ima
           {images.map((im, i) => (
             <li key={im.url} data-index={i} className="shrink-0 snap-start">
               <button type="button" onClick={() => onSelect(i)} aria-label={`Voir la photo ${i + 1}`} aria-current={i === active ? "true" : undefined} className={cn("relative block size-16 overflow-hidden rounded-xl border-2 bg-white transition sm:size-20", i === active ? "border-night-900" : "border-line hover:border-night-900/40")}>
-                <Image src={im.url} alt="" fill sizes="80px" className="object-contain p-0.5" loading="lazy" />
+                <Image src={im.url} unoptimized={!isAllowedImageUrl(im.url)} alt="" fill sizes="80px" className="object-contain p-0.5" loading="lazy" />
               </button>
             </li>
           ))}
@@ -239,7 +240,7 @@ function OptionPicker({ axis, axisOrder, images, variants, selection, onPick }: 
             >
               {withImages && (
                 <span className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-surface">
-                  {img ? <Image src={img.url} alt="" fill sizes="40px" className={cn("object-cover", soldout && "opacity-40 grayscale")} /> : null}
+                  {img ? <Image src={img.url} unoptimized={!isAllowedImageUrl(img.url)} alt="" fill sizes="40px" className={cn("object-cover", soldout && "opacity-40 grayscale")} /> : null}
                 </span>
               )}
               <span className={cn(soldout && "line-through decoration-1")}>{val.label}</span>

@@ -1,3 +1,4 @@
+import { IMAGE_HOST_ERROR, isAllowedImageUrl } from "@/lib/image-hosts";
 import { checkProductSalePrice } from "@/modules/promotions/service";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -17,6 +18,8 @@ export async function saveProduct(id: string | null, input: ProductFormData, act
     throw new AppError("Le délai maximum doit être supérieur au délai minimum.");
   if (input.status === "PUBLISHED" && input.images.length === 0)
     throw new AppError("Ajoutez au moins une image avant de publier le produit.");
+
+  if (input.images.some((img) => !isAllowedImageUrl(img.url))) throw new AppError(IMAGE_HOST_ERROR);
 
   const slug = slugify(input.slug || input.name);
   if (!slug) throw new AppError("Slug invalide.");

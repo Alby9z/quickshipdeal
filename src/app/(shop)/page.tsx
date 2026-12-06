@@ -1,5 +1,6 @@
 
 import type { Metadata } from "next";
+import { OG_IMAGE } from "@/modules/seo/og";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -34,14 +35,7 @@ export const metadata: Metadata = {
     description:
       "Découvrez notre sélection de produits pour la maison, le quotidien et le high-tech. Paiement sécurisé et suivi de livraison.",
     url: "/",
-    images: [
-      {
-        url: "/logo.webp",
-        width: 143,
-        height: 142,
-        alt: "Logo QuickShipDeals",
-      },
-    ],
+    images: [OG_IMAGE],
   },
   twitter: {
     card: "summary",

@@ -1,5 +1,6 @@
 "use server";
 
+import { IMAGE_HOST_ERROR, isAllowedImageUrl } from "@/lib/image-hosts";
 import { redirect } from "next/navigation";
 import { adminAction, str, optStr, bool } from "@/lib/admin-action";
 import { db } from "@/lib/db";
@@ -28,6 +29,7 @@ export const saveBlogPostAction = adminAction<{ id: string }>("content:write", a
   if (status !== "DRAFT" && content.length < 50) throw new AppError("Contenu trop court pour être publié.");
   const coverUrl = optStr(f, "coverUrl");
   if (coverUrl && !optStr(f, "coverAlt")) throw new AppError("Texte alternatif de l'image requis.");
+  if (coverUrl && !isAllowedImageUrl(coverUrl)) throw new AppError(IMAGE_HOST_ERROR);
   const slug = slugify(str(f, "slug") || title);
   const clash = await db.blogPost.findFirst({ where: { slug, NOT: id ? { id } : undefined } });
   if (clash) throw new AppError("Slug déjà utilisé");

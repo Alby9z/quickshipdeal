@@ -170,7 +170,7 @@ export async function getCartView(opts: { shippingRateId?: string | null; countr
       name: p.name,
       variantName: item.variant?.name ?? null,
       sku: item.variant?.sku ?? p.sku,
-      image: variantPhoto(item.variant, p.name) ?? p.images[0] ?? null,
+      image: variantPhoto(item.variant, p.name) ?? (p.images[0] ? { url: p.images[0].url, alt: p.name } : null),
       quantity: item.quantity,
       purchasableQty: Math.min(item.quantity, max),
       unitCents,

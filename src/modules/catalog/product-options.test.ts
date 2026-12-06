@@ -194,3 +194,10 @@ describe("références affichées au client", () => {
     expect(customerReference("")).toBeNull();
   });
 });
+
+describe("textes alternatifs en français", () => {
+  it("dérivés du nom du produit, jamais du texte importé", () => {
+    const o = buildProductOptions({ name: "Laisse rétractable", availability: "IN_STOCK", price: undefined as never, stock: 3, images: [{ url: "https://cf.cjdropshipping.com/1.jpg", alt: "Automatic retractable dog leash" }, { url: "https://cf.cjdropshipping.com/2.jpg", alt: "Automatic retractable dog leash" }], variants: [] });
+    expect(o.images.map((i) => i.alt)).toEqual(["Laisse rétractable", "Laisse rétractable — photo 2"]);
+  });
+});

@@ -1,5 +1,6 @@
 "use server";
 
+import { IMAGE_HOST_ERROR, isAllowedImageUrl } from "@/lib/image-hosts";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { adminAction, str } from "@/lib/admin-action";
@@ -51,6 +52,7 @@ export const saveCategoryAction = adminAction("category:write", async (user, f) 
     }
   }
   const data = { name, slug, description: str(f, "description") || null, parentId, position: Number(str(f, "position") || 0), isVisible: f.get("isVisible") === "on", imageUrl: str(f, "imageUrl") || null };
+  if (data.imageUrl && !isAllowedImageUrl(data.imageUrl)) throw new AppError(IMAGE_HOST_ERROR);
   const clash = await db.category.findFirst({ where: { slug, NOT: id ? { id } : undefined } });
   if (clash) throw new AppError("Slug déjà utilisé");
   const seo = { title: str(f, "seoTitle") || null, description: str(f, "seoDescription") || null };

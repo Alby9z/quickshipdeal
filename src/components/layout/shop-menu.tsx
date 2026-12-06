@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
@@ -42,7 +43,7 @@ function useDismiss(open: boolean, close: () => void, ref: React.RefObject<HTMLE
 function Thumb({ src, size, className }: { src: string | null; size: number; className?: string }) {
   return (
     <span className={cn("relative block shrink-0 overflow-hidden rounded-lg border border-line bg-surface", className)} style={{ width: size, height: size }}>
-      {src ? <Image src={src} alt="" fill sizes={`${size * 2}px`} className="object-cover" /> : <ShoppingBag className="absolute inset-0 m-auto size-1/2 text-muted" aria-hidden />}
+      {src ? <Image src={src} unoptimized={!isAllowedImageUrl(src)} alt="" fill sizes={`${size * 2}px`} className="object-cover" /> : <ShoppingBag className="absolute inset-0 m-auto size-1/2 text-muted" aria-hidden />}
     </span>
   );
 }
@@ -116,7 +117,7 @@ export function DesktopShopMenu({ label, categories, className }: { label: strin
                         <Link href={`/categorie/${s.slug}`} className="group flex h-full flex-col overflow-hidden rounded-xl border border-line transition hover:border-night-900/30 hover:shadow-card">
                           <span className="relative block aspect-[4/3] w-full overflow-hidden bg-surface">
                             {s.imageUrl ? (
-                              <Image src={s.imageUrl} alt="" fill sizes="(min-width:1280px) 220px, 260px" className="object-cover transition duration-300 group-hover:scale-105" />
+                              <Image src={s.imageUrl} unoptimized={!isAllowedImageUrl(s.imageUrl)} alt="" fill sizes="(min-width:1280px) 220px, 260px" className="object-cover transition duration-300 group-hover:scale-105" />
                             ) : (
                               <ShoppingBag className="absolute inset-0 m-auto size-8 text-muted" aria-hidden />
                             )}

@@ -1,5 +1,6 @@
 import { customerReference } from "@/modules/catalog/public-reference";
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { CheckCircle2, Circle, ExternalLink, Package } from "lucide-react";
 import type { Prisma } from "@prisma/client";
@@ -88,7 +89,7 @@ export function OrderDetail({ order, invoiceBase }: { order: Order; invoiceBase:
           <ul className="divide-y divide-line">
             {order.items.map((i) => (
               <li key={i.id} className="flex items-center gap-3 py-3">
-                <div className="relative size-14 shrink-0 overflow-hidden rounded-lg bg-surface">{i.imageUrl && <Image src={i.imageUrl} alt="" fill sizes="56px" className="object-cover" />}</div>
+                <div className="relative size-14 shrink-0 overflow-hidden rounded-lg bg-surface">{i.imageUrl && <Image src={i.imageUrl} unoptimized={!isAllowedImageUrl(i.imageUrl)} alt="" fill sizes="56px" className="object-cover" />}</div>
                 <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{i.productName}</p><p className="text-xs text-muted">{[i.variantName, customerReference(i.sku) ? `Réf. ${customerReference(i.sku)}` : null, `× ${i.quantity}`].filter(Boolean).join(" · ")}</p></div>
                 <p className="text-sm font-semibold">{formatEuros(i.lineTotalCents)}</p>
               </li>

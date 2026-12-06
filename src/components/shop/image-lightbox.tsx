@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { isAllowedImageUrl } from "@/lib/image-hosts";
 import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { GalleryImage } from "@/modules/catalog/product-options";
 import { cn } from "@/lib/utils";
@@ -189,7 +190,7 @@ export function ImageLightbox({ images, index, onIndexChange, onClose }: { image
       >
         <div className="absolute inset-0 transition-transform duration-150 ease-out will-change-transform" style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` }}>
           <div className="absolute inset-x-2 inset-y-0 sm:inset-x-20">
-            <Image key={img.url} data-lightbox-image src={img.url} alt={img.alt} fill sizes="100vw" quality={90} className="pointer-events-auto object-contain" draggable={false} priority />
+            <Image key={img.url} data-lightbox-image src={img.url} unoptimized={!isAllowedImageUrl(img.url)} alt={img.alt} fill sizes="100vw" quality={90} className="pointer-events-auto object-contain" draggable={false} priority />
           </div>
         </div>
         {count > 1 && (
@@ -207,7 +208,7 @@ export function ImageLightbox({ images, index, onIndexChange, onClose }: { image
             {images.map((im, i) => (
               <li key={im.url} className="shrink-0">
                 <button type="button" onClick={() => { resetZoom(); onIndexChange(i); }} aria-label={`Afficher la photo ${i + 1}`} aria-current={i === index ? "true" : undefined} className={cn("relative block size-14 overflow-hidden rounded-lg border-2 bg-white transition", i === index ? "border-orange-500" : "border-transparent opacity-60 hover:opacity-100")}>
-                  <Image src={im.url} alt="" fill sizes="56px" className="object-contain" />
+                  <Image src={im.url} unoptimized={!isAllowedImageUrl(im.url)} alt="" fill sizes="56px" className="object-contain" />
                 </button>
               </li>
             ))}
