@@ -96,6 +96,23 @@ export async function campaignRecipients(c: { kind: string; categorySlugs: strin
   });
 }
 
+/**
+ * Pause entre deux envois de campagne : Resend limite le débit par seconde (2 req/s par défaut).
+ * Réglable par NEWSLETTER_SEND_INTERVAL_MS ; 0 pendant les tests.
+ */
+export function sendIntervalMs() {
+  const raw = process.env.NEWSLETTER_SEND_INTERVAL_MS;
+  const v = raw !== undefined && raw !== "" ? Number(raw) : process.env.NODE_ENV === "test" ? 0 : 550;
+  return Number.isFinite(v) && v >= 0 ? Math.min(v, 10_000) : 550;
+}
+const sleep = (ms: number) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
+const isRateLimited = (res: { status: string; error?: string }) => res.status === "error" && /rate_limit|too many requests|429/i.test(res.error ?? "");
+
+/** En-têtes de désinscription en un clic (RFC 8058), exigés par Gmail et Yahoo pour les envois en nombre. */
+export function unsubscribeHeaders(url: string, token: string) {
+  return { "List-Unsubscribe": `<${url}/api/newsletter/unsubscribe?t=${encodeURIComponent(token)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
+}
+
 /** Envoi d'une campagne approuvée. Refusé tant que l'envoi n'est pas activé par l'exploitant. */
 export async function sendCampaign(id: string, actorId: string | null) {
   const status = await sendingStatus();
@@ -110,10 +127,19 @@ export async function sendCampaign(id: string, actorId: string | null) {
     throw new AppError("Plus aucun produit promouvable : campagne remise en brouillon.");
   }
   const url = siteUrl();
+  const interval = sendIntervalMs();
   let delivered = 0;
-  for (const r of recipients) {
-    const mail = renderCampaignEmail(c, products, { siteUrl: url, business, unsubscribeUrl: `${url}/newsletter/desinscription?t=${r.unsubscribeToken}`, preferencesUrl: `${url}/newsletter/preferences?t=${r.unsubscribeToken}` });
-    const res = await deliverViaResend({ to: r.email, subject: mail.subject, html: mail.html, idempotencyKey: `newsletter:${c.id}:${r.id}` });
+  for (const [i, r] of recipients.entries()) {
+    if (i > 0) await sleep(interval);
+    const token = r.unsubscribeToken!;
+    const mail = renderCampaignEmail(c, products, { siteUrl: url, business, unsubscribeUrl: `${url}/newsletter/desinscription?t=${token}`, preferencesUrl: `${url}/newsletter/preferences?t=${token}` });
+    const msg = { to: r.email, subject: mail.subject, html: mail.html, idempotencyKey: `newsletter:${c.id}:${r.id}`, headers: unsubscribeHeaders(url, token) };
+    let res = await deliverViaResend(msg);
+    // Limite de débit atteinte : une seule nouvelle tentative après une pause (même clé d'idempotence, pas de doublon).
+    if (isRateLimited(res)) {
+      await sleep(interval > 0 ? Math.max(1_000, interval * 2) : 0);
+      res = await deliverViaResend(msg);
+    }
     if (res.status === "sent") delivered++;
   }
   await db.newsletterCampaign.update({ where: { id }, data: { status: "sent", sentAt: new Date(), recipients: recipients.length, delivered } });
