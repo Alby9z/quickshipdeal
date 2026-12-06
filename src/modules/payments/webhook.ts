@@ -17,19 +17,32 @@ type AfterCommit = (() => Promise<unknown>)[];
  * Traitement idempotent d'un événement Stripe déjà vérifié (signature contrôlée par la route).
  * Un événement déjà traité est ignoré grâce à ProcessedWebhookEvent (clé primaire = event.id).
  */
+/** Événement déjà enregistré dans ProcessedWebhookEvent : c'est le seul cas de « doublon ». */
+class DuplicateEventError extends Error {}
+
+const isUniqueViolation = (e: unknown) => (e as { code?: string } | null)?.code === "P2002";
+
 export async function handleStripeEvent(event: Stripe.Event): Promise<{ duplicate: boolean }> {
   const after: AfterCommit = [];
   try {
     await db.$transaction(
       async (tx) => {
-        await tx.processedWebhookEvent.create({ data: { id: event.id, provider: "stripe", type: event.type } });
+        try {
+          await tx.processedWebhookEvent.create({ data: { id: event.id, provider: "stripe", type: event.type } });
+        } catch (e) {
+          if (isUniqueViolation(e)) throw new DuplicateEventError(event.id);
+          throw e;
+        }
         await dispatch(tx, event, after);
       },
       { timeout: 20_000 },
     );
   } catch (e) {
-    if ((e as { code?: string }).code === "P2002") return { duplicate: true };
-    throw e; // Stripe réessaiera
+    if (e instanceof DuplicateEventError) return { duplicate: true };
+    // Toute autre erreur, y compris une violation d'unicité pendant le traitement (deux événements
+    // concurrents sur le même remboursement, par exemple) : la transaction est annulée et la route
+    // répond 500, donc Stripe réessaiera. Elle n'est plus prise pour un doublon (l'événement était perdu).
+    throw e;
   }
   for (const fn of after) {
     try {
@@ -79,14 +92,7 @@ async function dispatch(tx: Tx, event: Stripe.Event, after: AfterCommit) {
       const d = event.data.object as Stripe.Dispute;
       const piId = typeof d.payment_intent === "string" ? d.payment_intent : d.payment_intent?.id;
       if (!piId) break;
-      const payment = await tx.payment.findUnique({ where: { stripePaymentIntentId: piId }, include: { order: true } });
-      if (!payment) break;
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: { disputeId: d.id, disputeStatus: d.status, ...(event.type === "charge.dispute.created" ? { status: "DISPUTED" } : {}) },
-      });
-      await tx.order.update({ where: { id: payment.orderId }, data: { paymentStatus: event.type === "charge.dispute.closed" && d.status === "won" ? "SUCCEEDED" : "DISPUTED" } });
-      await notifyAdmins({ level: "error", type: "dispute", title: `Litige ${d.status} — ${payment.order.number}`, body: `Motif : ${d.reason}`, link: `/admin/commandes/${payment.orderId}` }, tx);
+      await syncDispute(tx, event.type, d, piId);
       break;
     }
     default:
@@ -202,6 +208,31 @@ async function markPaymentFailed(tx: Tx, orderId: string | undefined, code: stri
   );
 }
 
+/** Statut de paiement d'une commande hors litige, selon ce qui a déjà été remboursé. */
+function settledPaymentStatus(order: { refundedCents: number; totalCents: number }) {
+  if (order.refundedCents <= 0) return "SUCCEEDED" as const;
+  return order.refundedCents >= order.totalCents ? ("REFUNDED" as const) : ("PARTIALLY_REFUNDED" as const);
+}
+
+/**
+ * Litiges : la commande ET le paiement suivent le même statut.
+ * - ouverture : DISPUTED ;
+ * - clôture gagnée : retour au statut d'avant le litige (payé, ou remboursé en partie / en totalité) ;
+ * - clôture perdue : reste DISPUTED (fonds repris par la banque), alerte administrateur.
+ */
+async function syncDispute(tx: Tx, type: string, d: Stripe.Dispute, piId: string) {
+  const payment = await tx.payment.findUnique({ where: { stripePaymentIntentId: piId }, include: { order: true } });
+  if (!payment) return;
+  const closed = type === "charge.dispute.closed";
+  const won = closed && d.status === "won";
+  const status = won ? settledPaymentStatus(payment.order) : "DISPUTED";
+  await tx.payment.update({ where: { id: payment.id }, data: { disputeId: d.id, disputeStatus: d.status, status } });
+  await tx.order.update({ where: { id: payment.orderId }, data: { paymentStatus: status } });
+  if (type === "charge.dispute.updated") return; // évolution intermédiaire : pas de nouvelle alerte
+  const title = closed ? `Litige ${won ? "gagné" : "perdu"} — ${payment.order.number}` : `Litige ouvert — ${payment.order.number}`;
+  await notifyAdmins({ level: won ? "info" : "error", type: "dispute", title, body: `Motif : ${d.reason} · statut Stripe : ${d.status}`, link: `/admin/commandes/${payment.orderId}` }, tx);
+}
+
 async function syncRefund(tx: Tx, r: Stripe.Refund, after: AfterCommit) {
   const status: Prisma.RefundUpdateInput["status"] =
     r.status === "succeeded" ? "SUCCEEDED" : r.status === "failed" ? "FAILED" : r.status === "canceled" ? "CANCELLED" : "PENDING";
@@ -212,21 +243,41 @@ async function syncRefund(tx: Tx, r: Stripe.Refund, after: AfterCommit) {
     // Remboursement effectué directement depuis le tableau de bord Stripe.
     const order = piId ? await tx.order.findUnique({ where: { stripePaymentIntentId: piId } }) : null;
     if (!order) return;
-    refund = await tx.refund.create({ data: { orderId: order.id, amountCents: r.amount, stripeRefundId: r.id, reason: "Remboursement effectué depuis Stripe", status: "PENDING" } });
+    refund = await tx.refund.upsert({
+      where: { stripeRefundId: r.id },
+      create: { orderId: order.id, amountCents: r.amount, stripeRefundId: r.id, reason: "Remboursement effectué depuis Stripe", status: "PENDING" },
+      update: {},
+    });
   }
-  const wasSucceeded = refund.status === "SUCCEEDED";
-  await tx.refund.update({ where: { id: refund.id }, data: { status, stripeRefundId: r.id } });
-  if (status !== "SUCCEEDED" || wasSucceeded) return;
 
-  const order = await tx.order.findUniqueOrThrow({ where: { id: refund.orderId } });
-  const refunded = Math.min(order.totalCents, order.refundedCents + refund.amountCents);
-  const full = refunded >= order.totalCents;
-  await tx.order.update({ where: { id: order.id }, data: { refundedCents: refunded, paymentStatus: full ? "REFUNDED" : "PARTIALLY_REFUNDED" } });
-  await tx.payment.updateMany({ where: { orderId: order.id, status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED", "DISPUTED"] } }, data: { status: full ? "REFUNDED" : "PARTIALLY_REFUNDED" } });
+  if (status !== "SUCCEEDED") {
+    // Un remboursement déjà comptabilisé n'est jamais « dé-comptabilisé » automatiquement.
+    const moved = await tx.refund.updateMany({ where: { id: refund.id, status: { not: "SUCCEEDED" } }, data: { status, stripeRefundId: r.id } });
+    if (moved.count === 0 && status === "FAILED") {
+      await notifyAdmins({ level: "error", type: "refund_failed_after_success", title: `Remboursement échoué après validation — ${r.id}`, body: "Stripe signale l'échec d'un remboursement déjà comptabilisé : vérifier la commande et le client.", link: `/admin/commandes/${refund.orderId}` }, tx);
+    }
+    return;
+  }
+
+  // Comptabilisation une seule fois : la ligne est verrouillée par la mise à jour conditionnelle,
+  // un second événement concurrent (refund.updated + charge.refunded) trouve 0 ligne et s'arrête.
+  const claimed = await tx.refund.updateMany({ where: { id: refund.id, status: { not: "SUCCEEDED" } }, data: { status: "SUCCEEDED", stripeRefundId: r.id } });
+  if (claimed.count === 0) return;
+
+  // Incrément atomique : deux remboursements différents de la même commande ne s'écrasent pas.
+  const incremented = await tx.order.update({ where: { id: refund.orderId }, data: { refundedCents: { increment: refund.amountCents } } });
+  const refunded = Math.min(incremented.totalCents, incremented.refundedCents);
+  const full = refunded >= incremented.totalCents;
+  const disputed = incremented.paymentStatus === "DISPUTED";
+  const paymentStatus = disputed ? "DISPUTED" : full ? "REFUNDED" : "PARTIALLY_REFUNDED";
+  const order = await tx.order.update({ where: { id: incremented.id }, data: { refundedCents: refunded, paymentStatus } });
+  await tx.payment.updateMany({ where: { orderId: order.id, status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED"] } }, data: { status: full ? "REFUNDED" : "PARTIALLY_REFUNDED" } });
   await transitionOrder(tx, order.id, full ? "REFUNDED" : "PARTIALLY_REFUNDED", { message: `Remboursement de ${(refund.amountCents / 100).toFixed(2)} €`, force: true });
   await createInvoiceForOrder(tx, order.id, { creditNoteCents: refund.amountCents });
   if (refund.returnRequestId) await markReturnRefunded(tx, refund.returnRequestId, refund.amountCents);
+  const amountCents = refund.amountCents;
+  const refundId = refund.id;
   after.push(() =>
-    sendEmail({ type: "refund_confirmed", to: order.email, data: { orderNumber: order.number, amountCents: refund!.amountCents }, idempotencyKey: `refund_confirmed:${refund!.id}`, relatedOrderId: order.id }),
+    sendEmail({ type: "refund_confirmed", to: order.email, data: { orderNumber: order.number, amountCents }, idempotencyKey: `refund_confirmed:${refundId}`, relatedOrderId: order.id }),
   );
 }
