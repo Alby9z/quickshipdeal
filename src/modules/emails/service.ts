@@ -93,3 +93,44 @@ export async function retryEmail(emailLogId: string) {
   const queued = await enqueue(QUEUES.emails, "deliver", { emailLogId }, `email:${emailLogId}:retry:${Date.now()}`).catch(() => false);
   if (!queued) await deliverEmail(emailLogId).catch(() => undefined);
 }
+
+/** Délai avant la tentative suivante : 15 min, puis 30, 60 et 120 min. */
+export function retryDelayMs(attempts: number) {
+  return 15 * 60_000 * 2 ** Math.max(0, attempts - 1);
+}
+
+/**
+ * Nouvelles tentatives automatiques (maintenance planifiée, toutes les 15 min), sans Redis :
+ * - e-mails en échec (FAILED) ayant moins de MAX_ATTEMPTS tentatives, une fois le délai écoulé ;
+ * - e-mails restés « en file » (QUEUED, 0 tentative) depuis plus de 10 min (envoi interrompu).
+ * Seuls les e-mails des 48 dernières heures sont repris : un lien de vérification ou de
+ * réinitialisation plus ancien n'a plus de sens. Les e-mails « non configuré » ne sont jamais relancés.
+ * Resend reçoit la même clé d'idempotence : un message déjà accepté n'est pas envoyé deux fois.
+ */
+export async function retryPendingEmails(now = new Date(), limit = 50) {
+  const candidates = await db.emailLog.findMany({
+    where: {
+      createdAt: { gte: new Date(now.getTime() - 48 * 3600_000) },
+      OR: [
+        { status: "FAILED", attempts: { gt: 0, lt: MAX_ATTEMPTS } },
+        { status: "QUEUED", attempts: 0, updatedAt: { lt: new Date(now.getTime() - 10 * 60_000) } },
+      ],
+    },
+    orderBy: { createdAt: "asc" },
+    take: limit * 4,
+    select: { id: true, status: true, attempts: true, updatedAt: true },
+  });
+  const due = candidates.filter((e) => e.status === "QUEUED" || now.getTime() - e.updatedAt.getTime() >= retryDelayMs(e.attempts)).slice(0, limit);
+  let sent = 0;
+  let failed = 0;
+  for (const e of due) {
+    try {
+      const r = await deliverEmail(e.id);
+      if (r?.status === "SENT") sent++;
+    } catch (err) {
+      failed++;
+      logger.warn({ err: (err as Error).message, emailLogId: e.id }, "Nouvelle tentative d'e-mail en échec");
+    }
+  }
+  return { retried: due.length, sent, failed };
+}
