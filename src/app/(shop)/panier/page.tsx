@@ -51,7 +51,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
           <aside className="h-fit space-y-5 rounded-2xl border border-line bg-white p-6 shadow-card lg:sticky lg:top-36">
             <h2 className="text-lg font-bold">Récapitulatif</h2>
             <CouponForm current={cart.couponCode} error={cart.couponError} />
-            <TotalsTable t={cart.totals} vatMode={cart.vatMode} />
+            <TotalsTable t={cart.totals} vatMode={cart.vatMode} shippingKnown={Boolean(cart.shippingRate)} />
             {cart.shippingRate?.freeAboveCents != null && (() => {
               const missing = cart.shippingRate.freeAboveCents - (cart.totals.subtotalCents - cart.totals.discountCents);
               return missing > 0 ? (
