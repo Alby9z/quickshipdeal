@@ -1,0 +1,2 @@
+# Force LF for shell scripts so Windows checkouts (core.autocrlf=true) do not break the Vercel build
+*.sh text eol=lf
