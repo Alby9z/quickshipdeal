@@ -1,5 +1,5 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { diagnosticAllowed } from "@/lib/diagnostic-auth";
 import { PrismaClient } from "@prisma/client";
 import { db, withConnectTimeout } from "@/lib/db";
 import { auditDatabaseUrl, databaseName, neonEndpoint, PRODUCTION_DATABASE_NAME, productionEndpoints, resolveDatabaseUrls } from "@/lib/db-url";
@@ -21,12 +21,6 @@ export const maxDuration = 120;
 
 const KEY_SHA256 = "76c28534ecdee28f1b3244d07711f2df732eabd5f7f294c0b254ce783a96f9e5";
 
-function authorized(key: string | null) {
-  if (!key) return false;
-  const a = createHash("sha256").update(key).digest();
-  const b = Buffer.from(KEY_SHA256, "hex");
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 type Row = Record<string, unknown>;
 const plain = (rows: Row[]) =>
@@ -302,9 +296,8 @@ async function isolationProbe() {
 }
 
 export async function GET(req: Request) {
-  if (process.env.VERCEL_ENV !== "preview") return new NextResponse("Not found", { status: 404 });
+  if (!diagnosticAllowed(req, KEY_SHA256)) return new NextResponse("Not found", { status: 404 });
   const params = new URL(req.url).searchParams;
-  if (!authorized(params.get("key"))) return new NextResponse("Not found", { status: 404 });
   const part = params.get("part") ?? "schema";
   if (part === "isolation") {
     try {
