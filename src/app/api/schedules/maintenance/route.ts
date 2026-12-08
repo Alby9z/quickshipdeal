@@ -31,8 +31,26 @@ const TASKS: [string, () => Promise<unknown>][] = [
   ["retryPendingEmails", () => retryPendingEmails()],
 ];
 
+/**
+ * Réveil de la base : le calcul Neon se met en veille et peut dépasser le délai du pool Prisma (10 s)
+ * au premier accès (erreurs P2024 « Timed out fetching a new connection »). On réessaie quelques fois
+ * avant d'abandonner, au lieu d'échouer toute la maintenance sur un réveil lent.
+ */
+async function wakeDatabase(attempts = 4, delayMs = 5000): Promise<void> {
+  for (let i = 1; ; i++) {
+    try {
+      await db.$queryRaw`SELECT 1`;
+      return;
+    } catch (e) {
+      if (i >= attempts) throw e;
+      logger.warn({ attempt: i, err: (e as Error).message }, "Base pas encore disponible, nouvel essai");
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+}
+
 export const POST = handleSchedule(async (meta) => {
-  await db.$queryRaw`SELECT 1`;
+  await wakeDatabase();
   const results: Record<string, unknown> = {};
   for (const [name, fn] of TASKS) {
     try {
