@@ -48,7 +48,7 @@ export default async function CheckoutPage() {
             ))}
           </ul>
           <CouponForm current={cart.couponCode} error={cart.couponError} />
-          <TotalsTable t={cart.totals} vatMode={cart.vatMode} />
+          <TotalsTable t={cart.totals} vatMode={cart.vatMode} shippingKnown={Boolean(cart.shippingRate)} />
           <p className="text-xs text-muted">Le montant définitif, livraison comprise, est recalculé par nos serveurs et affiché sur la page de paiement.</p>
         </aside>
       </div>
