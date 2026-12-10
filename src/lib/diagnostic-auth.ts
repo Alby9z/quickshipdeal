@@ -18,3 +18,9 @@ export function diagnosticAllowed(req: Request, keySha256Hex: string, vercelEnv 
   const b = Buffer.from(keySha256Hex, "hex");
   return b.length === 32 && a.length === b.length && timingSafeEqual(a, b);
 }
+
+/**
+ * Empreinte SHA-256 de la clé commune à toutes les routes de diagnostic (renouvelée le 06/12/2026).
+ * La clé elle-même n'est jamais dans le dépôt.
+ */
+export const DIAGNOSTIC_KEY_SHA256 = "4e18090c59685f335aba3266c1ee65cbba07279343dc360b1b9dacaa55ab2122";

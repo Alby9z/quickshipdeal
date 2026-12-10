@@ -74,6 +74,7 @@ export type EmailPayloads = {
   order_shipped: { orderNumber: string; carrier: string; trackingNumber: string; carrierUrl?: string | null; trackingUrl: string };
   tracking_update: { orderNumber: string; status: string; description: string; trackingUrl: string };
   order_delivered: { orderNumber: string; trackingUrl: string };
+  delivery_delayed: { orderNumber: string; trackingUrl: string; trackingNumber?: string | null };
   invoice_available: { orderNumber: string; invoiceNumber: string; url: string };
   order_cancelled: { orderNumber: string; reason?: string | null };
   refund_confirmed: { orderNumber: string; amountCents: number };
@@ -101,6 +102,7 @@ export const EMAIL_TYPE_LABELS: Record<EmailType, string> = {
   order_shipped: "Commande expédiée / numéro de suivi",
   tracking_update: "Mise à jour de livraison",
   order_delivered: "Confirmation de livraison",
+  delivery_delayed: "Retard de livraison",
   invoice_available: "Facture disponible",
   order_cancelled: "Annulation de commande",
   refund_confirmed: "Confirmation de remboursement",
@@ -177,6 +179,16 @@ export function renderEmail<T extends EmailType>(type: T, data: EmailPayloads[T]
     case "order_delivered": {
       const x = d as EmailPayloads["order_delivered"];
       return L(`Commande ${x.orderNumber} livrée`, p("Le transporteur indique que votre commande a été livrée. Un problème ? Répondez à cet e-mail ou contactez-nous depuis votre espace client."), { label: "Voir ma commande", url: x.trackingUrl });
+    }
+    case "delivery_delayed": {
+      const x = d as EmailPayloads["delivery_delayed"];
+      return L(
+        `Votre commande ${x.orderNumber} prend du retard`,
+        p("Nous sommes désolés : l'acheminement de votre commande prend plus de temps que prévu.") +
+          (x.trackingNumber ? p(`Numéro de suivi : <strong>${esc(x.trackingNumber)}</strong>`) : "") +
+          p("Nous suivons le colis de près et revenons vers vous dès qu'il bouge. Si vous avez une question, répondez simplement à cet e-mail."),
+        { label: "Suivre ma commande", url: x.trackingUrl },
+      );
     }
     case "invoice_available": {
       const x = d as EmailPayloads["invoice_available"];

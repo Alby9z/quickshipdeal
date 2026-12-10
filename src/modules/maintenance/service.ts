@@ -7,6 +7,7 @@ import { releaseOrder } from "@/modules/checkout/release";
 import { addTrackingEvent } from "@/modules/shipping/service";
 import { notifyAdmins } from "@/modules/audit/service";
 import { sendEmail } from "@/modules/emails/service";
+import { orderTrackingUrl } from "@/modules/orders/service";
 import { getSetting } from "@/modules/settings/service";
 import type { ShipmentStatus } from "@prisma/client";
 
@@ -108,6 +109,22 @@ export async function syncTracking() {
  * Alertes opérationnelles : aucune commande ne doit rester bloquée sans que l'équipe le sache.
  * Une alerte par commande (ou demande) et par type au maximum toutes les 24 h.
  */
+/**
+ * Prévient le client d'un retard de livraison (e-mail « delivery_delayed »), une seule fois par
+ * commande ou par colis grâce à la clé d'idempotence. Une erreur d'envoi ne bloque pas les alertes.
+ */
+async function notifyDelay(a: { orderId: string; orderNumber: string; email: string; key: string; trackingNumber?: string | null }) {
+  const order = await db.order.findUnique({ where: { id: a.orderId }, select: { number: true, guestAccessToken: true, userId: true } });
+  if (!order) return;
+  await sendEmail({
+    type: "delivery_delayed",
+    to: a.email,
+    data: { orderNumber: a.orderNumber, trackingNumber: a.trackingNumber ?? null, trackingUrl: orderTrackingUrl(order) },
+    idempotencyKey: a.key,
+    relatedOrderId: a.orderId,
+  }).catch((err: unknown) => logger.warn({ err: (err as Error).message, orderId: a.orderId }, "E-mail de retard non envoyé"));
+}
+
 export async function operationalAlerts(now = new Date()) {
   const day = 24 * 3600 * 1000;
   const since = new Date(now.getTime() - day);
@@ -131,16 +148,19 @@ export async function operationalAlerts(now = new Date()) {
   // 2. Transmise au fournisseur depuis plus de 7 jours, toujours sans expédition.
   const notShipped = await db.order.findMany({
     where: { status: { in: ["SUPPLIER_ORDERED", "AWAITING_SHIPMENT"] }, updatedAt: { lt: new Date(now.getTime() - 7 * day) }, shipments: { none: {} } },
-    select: { id: true, number: true },
+    select: { id: true, number: true, email: true },
     take: 100,
   });
-  for (const o of notShipped)
+  for (const o of notShipped) {
     await once("order_not_shipped", `/admin/commandes/${o.id}`, { level: "warning", title: `Commande ${o.number} : aucune expédition après 7 jours`, body: "Relancez le fournisseur et informez le client du délai." });
+    // Client prévenu une seule fois (clé d'idempotence) : la commande n'est pas encore partie.
+    await notifyDelay({ orderId: o.id, orderNumber: o.number, email: o.email, key: `delivery_delayed:order:${o.id}` });
+  }
 
   // 3. Colis sans nouvelles depuis 10 jours (retard) / non livré 30 jours après expédition (perte probable).
   const inTransit = await db.shipment.findMany({
     where: { status: { in: ["SHIPPED", "IN_TRANSIT", "OUT_FOR_DELIVERY"] }, shippedAt: { not: null } },
-    select: { id: true, orderId: true, trackingNumber: true, shippedAt: true, lastEventAt: true, order: { select: { number: true } } },
+    select: { id: true, orderId: true, trackingNumber: true, shippedAt: true, lastEventAt: true, order: { select: { number: true, email: true } } },
     take: 300,
   });
   for (const s of inTransit) {
@@ -148,8 +168,10 @@ export async function operationalAlerts(now = new Date()) {
     const quiet = now.getTime() - (s.lastEventAt ?? s.shippedAt!).getTime();
     if (age > 30 * day)
       await once("parcel_lost", `/admin/commandes/${s.orderId}`, { level: "error", title: `Colis ${s.trackingNumber} non livré après 30 jours (${s.order.number})`, body: "Perte probable : ouvrir une réclamation transporteur/fournisseur et proposer au client un renvoi ou un remboursement." });
-    else if (quiet > 10 * day)
+    else if (quiet > 10 * day) {
       await once("parcel_late", `/admin/commandes/${s.orderId}`, { level: "warning", title: `Colis ${s.trackingNumber} sans nouvelles depuis 10 jours (${s.order.number})`, body: "Retard possible : vérifier le suivi et prévenir le client." });
+      await notifyDelay({ orderId: s.orderId, orderNumber: s.order.number, email: s.order.email, trackingNumber: s.trackingNumber, key: `delivery_delayed:shipment:${s.id}` });
+    }
   }
 
   // 4. Rétractations : échéance légale de remboursement (14 jours) proche ou dépassée.

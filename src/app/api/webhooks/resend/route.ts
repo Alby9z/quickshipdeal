@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Webhook } from "svix";
 import type { EmailStatus } from "@prisma/client";
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
+import { webhookSecret } from "@/lib/preview-webhook-secrets";
 import { logger } from "@/lib/logger";
 import { suppressMarketing, type SuppressionReason } from "@/modules/emails/suppression";
 
@@ -42,7 +42,7 @@ function suppressionReason(evt: ResendEvent): SuppressionReason | null {
  * Idempotent : chaque svix-id n'est traité qu'une fois (table ProcessedWebhookEvent, préfixe « resend: »).
  */
 export async function POST(req: Request) {
-  const secret = env().RESEND_WEBHOOK_SECRET;
+  const secret = await webhookSecret("resend");
   if (!secret) return NextResponse.json({ error: "Non configuré" }, { status: 503 });
   const body = await req.text();
   const svixId = req.headers.get("svix-id") ?? "";

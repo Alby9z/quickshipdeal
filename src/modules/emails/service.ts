@@ -74,6 +74,9 @@ export async function deliverEmail(emailLogId: string) {
       data: { status: "SKIPPED_NOT_CONFIGURED", error: "Resend non configuré (RESEND_API_KEY / EMAIL_FROM)", attempts: { increment: 1 } },
     });
   }
+  if (result.status === "blocked") {
+    return db.emailLog.update({ where: { id: log.id }, data: { status: "SKIPPED_NOT_CONFIGURED", error: result.error, attempts: { increment: 1 } } });
+  }
   if (result.status === "error") {
     await db.emailLog.update({
       where: { id: log.id },

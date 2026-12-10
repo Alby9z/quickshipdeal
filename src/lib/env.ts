@@ -32,6 +32,8 @@ const schema = z.object({
   RESEND_WEBHOOK_SECRET: optional,
   EMAIL_FROM: optional,
   EMAIL_REPLY_TO: optional,
+  // Hors production : seules ces adresses reçoivent des e-mails (motifs séparés par des virgules, « * » = joker).
+  EMAIL_TEST_ALLOWLIST: optional,
   S3_ENDPOINT: optional,
   S3_REGION: optional,
   S3_ACCESS_KEY_ID: optional,

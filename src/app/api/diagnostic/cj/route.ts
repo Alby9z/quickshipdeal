@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { diagnosticAllowed } from "@/lib/diagnostic-auth";
+import { DIAGNOSTIC_KEY_SHA256, diagnosticAllowed } from "@/lib/diagnostic-auth";
 import { cjRequest, cjTokenInfo, CjApiError } from "@/integrations/cj/client";
 import { fetchCjCategories, getCjProduct, searchCjProducts } from "@/integrations/cj/catalog";
 
@@ -10,7 +10,7 @@ import { fetchCjCategories, getCjProduct, searchCjProducts } from "@/integration
  * l'API CJ avec la clé de la boutique. En production, la route répond 404. Aucune clé ni jeton n'est renvoyé.
  */
 // Empreinte SHA-256 de la clé de diagnostic CJ (identique à /api/diagnostic/cj-import).
-const KEY_SHA256 = "b82baf00db518c5fb2319d4f021f85232d8636dc8c437cca0dd8e6675e047ded";
+const KEY_SHA256 = DIAGNOSTIC_KEY_SHA256;
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 

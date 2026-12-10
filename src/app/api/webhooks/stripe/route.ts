@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
-import { env } from "@/lib/env";
+import { webhookSecret } from "@/lib/preview-webhook-secrets";
 import { logger } from "@/lib/logger";
 import { stripeClient } from "@/integrations/stripe/client";
 import { handleStripeEvent } from "@/modules/payments/webhook";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   const stripe = stripeClient();
-  const secret = env().STRIPE_WEBHOOK_SECRET;
+  const secret = await webhookSecret("stripe");
   if (!stripe || !secret) return NextResponse.json({ error: "Stripe non configuré" }, { status: 503 });
 
   const signature = req.headers.get("stripe-signature");
