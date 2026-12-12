@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { DIAGNOSTIC_HEADER, diagnosticAllowed } from "./diagnostic-auth";
+import { DIAGNOSTIC_HEADER, diagnosticAllowed, diagnosticUrlToken, urlTokenValid } from "./diagnostic-auth";
 
 const KEY = "cle-de-test-uniquement-0123456789";
 const HASH = createHash("sha256").update(KEY).digest("hex");
@@ -21,5 +21,16 @@ describe("accès aux routes de diagnostic", () => {
     expect(diagnosticAllowed(req({ [DIAGNOSTIC_HEADER]: "autre" }), HASH, "preview")).toBe(false);
     expect(diagnosticAllowed(req(), HASH, "preview")).toBe(false);
     expect(diagnosticAllowed(req({ [DIAGNOSTIC_HEADER]: KEY }), "pas-hex", "preview")).toBe(false);
+  });
+  it("jeton d'URL éphémère : valide 10 minutes, Preview uniquement, secret obligatoire", () => {
+    const secret = "s".repeat(40);
+    const now = Math.floor(Date.now() / 1000);
+    const t = diagnosticUrlToken(secret, now);
+    expect(diagnosticAllowed(req({}, `?t=${t}`), HASH, "preview", secret)).toBe(true);
+    expect(diagnosticAllowed(req({}, `?t=${t}`), HASH, "production", secret)).toBe(false);
+    expect(diagnosticAllowed(req({}, `?t=${t}`), HASH, "preview", undefined)).toBe(false);
+    expect(urlTokenValid(diagnosticUrlToken(secret, now - 601), secret, now)).toBe(false);
+    expect(urlTokenValid(diagnosticUrlToken("x".repeat(40), now), secret, now)).toBe(false);
+    expect(urlTokenValid(`${now}.zz`, secret, now)).toBe(false);
   });
 });

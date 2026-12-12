@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 /**
  * Accès aux routes de diagnostic (/api/diagnostic/*) :
@@ -10,10 +10,33 @@ import { createHash, timingSafeEqual } from "node:crypto";
  */
 export const DIAGNOSTIC_HEADER = "x-diagnostic-key";
 
-export function diagnosticAllowed(req: Request, keySha256Hex: string, vercelEnv = process.env.VERCEL_ENV): boolean {
+/** Validité d'un jeton d'URL : 10 minutes. */
+export const URL_TOKEN_TTL_S = 600;
+
+/** Jeton d'URL « <unix>.<hmac> » : HMAC-SHA256(secret, unix), utilisable seulement pendant 10 minutes. */
+export function diagnosticUrlToken(secret: string, unix = Math.floor(Date.now() / 1000)) {
+  return `${unix}.${createHmac("sha256", secret).update(String(unix)).digest("hex")}`;
+}
+
+/**
+ * Repli pour les outils qui ne peuvent pas envoyer d'en-tête : paramètre `t` = jeton d'URL éphémère
+ * signé avec DIAGNOSTIC_URL_SECRET (variable Preview uniquement). Un jeton retrouvé plus tard dans
+ * un journal a expiré ; le secret lui-même ne figure jamais dans une URL.
+ */
+export function urlTokenValid(token: string | null, secret: string | undefined, now = Math.floor(Date.now() / 1000)) {
+  if (!token || !secret || secret.length < 32) return false;
+  const [ts, mac] = token.split(".");
+  const unix = Number(ts);
+  if (!Number.isInteger(unix) || !mac || unix > now + 30 || now - unix > URL_TOKEN_TTL_S) return false;
+  const a = Buffer.from(diagnosticUrlToken(secret, unix).split(".")[1] ?? "", "hex");
+  const b = Buffer.from(mac, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function diagnosticAllowed(req: Request, keySha256Hex: string, vercelEnv = process.env.VERCEL_ENV, urlSecret = process.env.DIAGNOSTIC_URL_SECRET): boolean {
   if (vercelEnv !== "preview") return false;
   const key = req.headers.get(DIAGNOSTIC_HEADER);
-  if (!key) return false;
+  if (!key) return urlTokenValid(new URL(req.url).searchParams.get("t"), urlSecret);
   const a = createHash("sha256").update(key).digest();
   const b = Buffer.from(keySha256Hex, "hex");
   return b.length === 32 && a.length === b.length && timingSafeEqual(a, b);
