@@ -21,6 +21,10 @@ import { emailDiagnostics, sendTestEmails } from "@/modules/emails/diagnostics";
 import { retryPendingEmails } from "@/modules/emails/service";
 import { requestRefund } from "@/modules/payments/refunds";
 import { operationalAlerts, reconcilePendingOrders } from "@/modules/maintenance/service";
+import { randomBytes, randomUUID } from "node:crypto";
+import { Webhook } from "svix";
+import { POST as stripeWebhookRoute } from "@/app/api/webhooks/stripe/route";
+import { POST as resendWebhookRoute } from "@/app/api/webhooks/resend/route";
 
 /**
  * Recette technique (préproduction) — réservée aux déploiements Preview, base de Preview isolée,
@@ -37,6 +41,19 @@ export const maxDuration = 300;
 
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status });
 const err = (e: unknown) => (e instanceof CjApiError ? { code: e.code ?? null, message: e.message } : { message: (e as Error).message });
+
+/**
+ * Secret de signature local de la Preview (les Preview sont protégées par l'authentification Vercel :
+ * Stripe et Resend ne peuvent pas les joindre). Les événements RÉELS lus via l'API Stripe/Resend sont
+ * signés avec ce secret puis passés au vrai gestionnaire de webhook (vérification de signature comprise).
+ */
+async function relaySecret(provider: "stripe" | "resend") {
+  const existing = await webhookSecret(provider);
+  if (existing) return existing;
+  const secret = provider === "stripe" ? `whsec_${randomBytes(24).toString("hex")}` : `whsec_${randomBytes(24).toString("base64")}`;
+  await storePreviewWebhook(provider, { endpointId: "relais-local", url: "en processus", secret });
+  return secret;
+}
 
 /** Nature d'une valeur sans la révéler : préfixe connu et longueur seulement. */
 function describe(name: string, v: string | undefined) {
@@ -68,14 +85,6 @@ const STRIPE_EVENTS: Stripe.WebhookEndpointCreateParams.EnabledEvent[] = [
   "payment_intent.payment_failed", "charge.refunded", "refund.created", "refund.updated",
   "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed",
 ];
-
-function previewBase(params: URLSearchParams) {
-  const fromEnv = process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : null;
-  const given = params.get("base");
-  const base = given ?? fromEnv;
-  if (!base || !/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(base)) throw new Error("Paramètre base invalide (https://<branche>.vercel.app attendu).");
-  return base;
-}
 
 async function orderByNumber(number: string | null) {
   if (!number) throw new Error("Paramètre number manquant.");
@@ -234,25 +243,12 @@ export async function GET(req: Request) {
       }
 
       // ─────────── Stripe (mode test uniquement) ───────────
-      case "stripe":
-      case "stripe-webhook-setup": {
+      case "stripe": {
         const s = stripeClient();
         if (!s) throw new Error("STRIPE_SECRET_KEY absente sur cet environnement.");
         if (!stripeIsTest()) return json({ ok: false, error: "Clé Stripe de PRODUCTION sur cette Preview : recette refusée." }, 409);
         const account = await s.accounts.retrieveCurrent();
         const endpoints = await s.webhookEndpoints.list({ limit: 50 });
-        const info = await previewWebhookInfo("stripe");
-        let created: unknown = null;
-        if (action === "stripe-webhook-setup") {
-          const url = `${previewBase(params)}/api/webhooks/stripe`;
-          const already = endpoints.data.find((e) => e.url === url && e.status === "enabled");
-          if (already && info?.endpointId === already.id) created = { reused: already.id };
-          else {
-            const ep = await s.webhookEndpoints.create({ url, enabled_events: STRIPE_EVENTS, description: "QuickShipDeals — recette Preview (mode test)" });
-            await storePreviewWebhook("stripe", { endpointId: ep.id, url, secret: ep.secret! });
-            created = { id: ep.id, url };
-          }
-        }
         return json({
           ok: true,
           mode: "test",
@@ -260,8 +256,25 @@ export async function GET(req: Request) {
           publishableKeyIsTest: (env().NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "").startsWith("pk_test_"),
           webhookEndpoints: endpoints.data.map((e) => ({ id: e.id, url: e.url, status: e.status, events: e.enabled_events.length, apiVersion: e.api_version })),
           previewWebhook: await previewWebhookInfo("stripe"),
-          created,
         });
+      }
+
+      case "stripe-relay": {
+        // Rejoue les événements Stripe (mode test) des N dernières minutes dans le vrai gestionnaire signé.
+        const st = stripeClient();
+        if (!st || !stripeIsTest()) return json({ ok: false, error: "Clé Stripe de test requise." }, 409);
+        const secret = await relaySecret("stripe");
+        const since = Math.floor(Date.now() / 1000) - Number(params.get("minutes") ?? 60) * 60;
+        const events = await st.events.list({ created: { gte: since }, types: STRIPE_EVENTS as string[], limit: 100 });
+        const tamper = params.get("tamper") === "1";
+        const out = [];
+        for (const ev of [...events.data].reverse()) {
+          const payload = JSON.stringify(ev);
+          const header = st.webhooks.generateTestHeaderString({ payload, secret: tamper ? `${secret}x` : secret });
+          const res = await stripeWebhookRoute(new Request("https://preview.local/api/webhooks/stripe", { method: "POST", headers: { "stripe-signature": header, "content-type": "application/json" }, body: payload }));
+          out.push({ id: ev.id, type: ev.type, livemode: ev.livemode, status: res.status, body: await res.json() });
+        }
+        return json({ ok: true, count: out.length, events: out });
       }
 
       case "refund": {
@@ -277,28 +290,41 @@ export async function GET(req: Request) {
       }
 
       // ─────────── Resend ───────────
-      case "resend":
-      case "resend-webhook-setup": {
+      case "resend": {
         const diag = await emailDiagnostics();
         const c = resendClient();
         let webhooks: unknown = null;
-        let created: unknown = null;
         if (c) {
           const list = await c.webhooks.list();
           webhooks = list.error ? { error: `${list.error.name}: ${list.error.message}` } : list.data?.data.map((w) => ({ id: w.id, endpoint: w.endpoint, status: (w as { status?: string }).status ?? null, events: (w as { events?: string[] }).events ?? null }));
-          if (action === "resend-webhook-setup") {
-            const endpoint = `${previewBase(params)}/api/webhooks/resend`;
-            const info = await previewWebhookInfo("resend");
-            if (info?.url === endpoint) created = { reused: info.endpointId };
-            else {
-              const r = await c.webhooks.create({ endpoint, events: ["email.sent", "email.delivered", "email.delivery_delayed", "email.bounced", "email.complained", "email.failed", "email.suppressed"] });
-              if (r.error || !r.data) throw new Error(`Resend : ${r.error?.name}: ${r.error?.message}`);
-              await storePreviewWebhook("resend", { endpointId: r.data.id, url: endpoint, secret: r.data.signing_secret });
-              created = { id: r.data.id, endpoint };
-            }
-          }
         }
-        return json({ ok: true, diag, webhooks, previewWebhook: await previewWebhookInfo("resend"), created });
+        return json({ ok: true, diag, webhooks, previewWebhook: await previewWebhookInfo("resend") });
+      }
+
+      case "resend-relay": {
+        // Pour chaque e-mail envoyé récemment : dernier statut réel chez Resend → événement signé (Svix) → vrai gestionnaire.
+        const c = resendClient();
+        if (!c) throw new Error("RESEND_API_KEY absente sur cet environnement.");
+        const secret = await relaySecret("resend");
+        const wh = new Webhook(secret);
+        const since = new Date(Date.now() - Number(params.get("hours") ?? 6) * 3600_000);
+        const logs = await db.emailLog.findMany({ where: { resendId: { not: null }, createdAt: { gte: since } }, select: { id: true, type: true, resendId: true, status: true } });
+        const out = [];
+        for (const l of logs) {
+          const g = await c.emails.get(l.resendId!);
+          if (g.error || !g.data) {
+            out.push({ type: l.type, error: g.error?.message });
+            continue;
+          }
+          const evt = { type: `email.${g.data.last_event}`, created_at: new Date().toISOString(), data: { email_id: g.data.id, from: g.data.from, to: g.data.to, subject: g.data.subject } };
+          const body = JSON.stringify(evt);
+          const id = `msg_${randomUUID()}`;
+          const ts = new Date();
+          const res = await resendWebhookRoute(new Request("https://preview.local/api/webhooks/resend", { method: "POST", headers: { "svix-id": id, "svix-timestamp": String(Math.floor(ts.getTime() / 1000)), "svix-signature": wh.sign(id, ts, body), "content-type": "application/json" }, body }));
+          const after = await db.emailLog.findUnique({ where: { id: l.id }, select: { status: true } });
+          out.push({ type: l.type, lastEvent: g.data.last_event, before: l.status, after: after?.status, http: res.status });
+        }
+        return json({ ok: true, count: out.length, emails: out });
       }
 
       case "emails": {

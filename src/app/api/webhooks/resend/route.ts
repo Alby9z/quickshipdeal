@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Webhook } from "svix";
 import type { EmailStatus } from "@prisma/client";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { webhookSecret } from "@/lib/preview-webhook-secrets";
 import { logger } from "@/lib/logger";
 import { suppressMarketing, type SuppressionReason } from "@/modules/emails/suppression";
