@@ -147,7 +147,8 @@ export async function GET(req: Request) {
         const probe = async (label: string, fn: () => Promise<unknown>) => {
           const t = Date.now();
           try {
-            steps[label] = { ok: true, ms: Date.now() - t, data: await fn() };
+            const data = await fn();
+            steps[label] = { ok: true, ms: Date.now() - t, data };
           } catch (e) {
             steps[label] = { ok: false, ms: Date.now() - t, error: err(e) };
           }
