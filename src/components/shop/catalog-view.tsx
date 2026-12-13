@@ -118,7 +118,7 @@ export async function CatalogView({ basePath, searchParams, defaults = {}, hideC
           </EmptyState>
         ) : (
           <>
-            <ProductGrid products={result.items} />
+            <ProductGrid products={result.items} layout="narrow" />
             {result.pages > 1 && (
               <nav className="mt-10 flex flex-wrap items-center justify-center gap-2" aria-label="Pagination">
                 {result.page > 1 && <Link rel="prev" href={`${basePath}${qs(searchParams, { page: String(result.page - 1) })}`} className="rounded-xl border border-line px-4 py-2 text-sm font-semibold hover:bg-surface">Précédent</Link>}
