@@ -34,3 +34,15 @@ describe("moyens de paiement affichés", () => {
     expect(acceptedFromConfigurations([])).toEqual([]);
   });
 });
+
+import { paymentMethodsLabel } from "./label";
+
+describe("paymentMethodsLabel", () => {
+  it("ne cite que les moyens actifs", () => {
+    expect(paymentMethodsLabel(["card", "apple_pay"])).toBe("Carte bancaire et Apple Pay");
+    expect(paymentMethodsLabel(["card", "apple_pay", "google_pay", "paypal"])).toBe("Carte bancaire, Apple Pay, Google Pay et PayPal");
+  });
+  it("reste générique si Stripe ne répond pas", () => {
+    expect(paymentMethodsLabel([])).toBe("Carte bancaire");
+  });
+});

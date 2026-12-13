@@ -5,6 +5,8 @@ import { getSetting } from "@/modules/settings/service";
 import { Logo } from "./logo";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
 import { CookieSettingsLink } from "./cookie-consent";
+import { getAcceptedPaymentMethods } from "@/modules/payments/accepted-methods";
+import { paymentMethodsLabel } from "@/modules/payments/label";
 
 const TRUST_ITEMS = [
   {
@@ -15,7 +17,7 @@ const TRUST_ITEMS = [
   },
   {
     image: "payment-card.webp",
-    title: "Carte, Apple Pay, Google Pay",
+    title: "Moyens de paiement",
     description: "Selon votre appareil",
     alt: "Illustration des moyens de paiement",
   },
@@ -70,7 +72,11 @@ const COLS = [
 ] as const;
 
 export async function Footer() {
-  const b = await getSetting("business");
+  const [b, paymentMethods] = await Promise.all([getSetting("business"), getAcceptedPaymentMethods()]);
+  // Uniquement les moyens réellement actifs dans Stripe (pas de promesse Google Pay s'il est désactivé).
+  const trustItems = TRUST_ITEMS.map((item) =>
+    item.image === "payment-card.webp" ? { ...item, title: paymentMethodsLabel(paymentMethods) } : item,
+  );
 
   return (
     <footer
@@ -84,7 +90,7 @@ export async function Footer() {
         aria-label="Nos engagements et services"
       >
         <div className="container-page grid grid-cols-1 gap-6 py-8 sm:grid-cols-2 lg:grid-cols-4">
-          {TRUST_ITEMS.map((item) => (
+          {trustItems.map((item) => (
             <div key={item.title} className="flex items-start gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/5">
                 <Image
