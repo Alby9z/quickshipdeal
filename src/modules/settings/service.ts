@@ -103,6 +103,11 @@ export const catalogSchema = z.object({
   /** Prix d'achat CJ minimal et maximal (USD) des produits proposés : en dessous, le transport rend la vente déficitaire. */
   minCostUsd: z.number().min(0).max(1000).default(6),
   maxCostUsd: z.number().min(1).max(5000).default(40),
+  /**
+   * Enrichissement automatique planifié (tâche « cj-enrichissement ») : actif jusqu'à cette date ISO incluse,
+   * puis s'arrête de lui-même. null = coupé. Les produits trouvés arrivent en BROUILLON, jamais publiés automatiquement.
+   */
+  autoDiscoveryUntil: z.string().datetime().nullable().default(null),
 });
 export type CatalogSettings = z.infer<typeof catalogSchema>;
 
