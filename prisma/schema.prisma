@@ -1057,7 +1057,7 @@ model SupportTicket {
   orderId   String?
   order     Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
   subject   String
-  category  String           @default("question") // question | complaint | gdpr | other
+  category  String           @default("question") // voir src/modules/support/categories.ts
   status    TicketStatus     @default(OPEN)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt

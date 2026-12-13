@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CONTACT_CATEGORY_LABELS } from "@/modules/support/categories";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/modules/auth/session";
 import { AdminTitle, Table, Td, Pager } from "@/components/admin/ui";
@@ -9,7 +10,7 @@ import type { TicketStatus } from "@prisma/client";
 
 export const metadata = { title: "Support" };
 const PER = 40;
-const CAT: Record<string, string> = { question: "Question", complaint: "Réclamation", gdpr: "Données personnelles", other: "Autre" };
+const CAT = CONTACT_CATEGORY_LABELS;
 
 export default async function Support({ searchParams }: { searchParams: Promise<{ status?: string; page?: string }> }) {
   await requireStaff("support:write");

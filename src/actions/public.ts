@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { CONTACT_CATEGORY_VALUES } from "@/modules/support/categories";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { siteUrl } from "@/lib/env";
@@ -57,7 +58,7 @@ const contactSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
   subject: z.string().trim().min(3).max(150),
   orderNumber: z.string().trim().max(40).optional(),
-  category: z.enum(["question", "complaint", "gdpr", "other"]),
+  category: z.enum(CONTACT_CATEGORY_VALUES),
   message: z.string().trim().min(10).max(5000),
   website: z.string().max(0).optional(), // pot de miel anti-robot
 });
