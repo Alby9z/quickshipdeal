@@ -23,6 +23,16 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "src/app/api/schedules/cj-enrichissement/route.ts": {
+      "regions": [
+        "fra1"
+      ],
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "schedules": {
@@ -35,6 +45,11 @@
       "schedule": "*/15 * * * *",
       "timezone": "Europe/Paris",
       "function": "api/schedules/maintenance"
+    },
+    "cj-enrichissement": {
+      "schedule": "37 1-22/3 * * *",
+      "timezone": "Europe/Paris",
+      "function": "api/schedules/cj-enrichissement"
     }
   }
 }
