@@ -20,7 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     db.page.findMany({ where: { status: "PUBLISHED" }, select: { key: true, updatedAt: true } }),
   ]);
   const blogCategories = await db.blogCategory.findMany({ where: { posts: { some: publicPostWhere() } }, select: { slug: true } });
-  const statics = ["", "/boutique", "/categories", "/nouveautes", "/meilleures-ventes", "/selection", "/promotions", "/livraison", "/retours", "/contact", "/blog", "/mentions-legales", "/suivi-commande"];
+  const statics = ["", "/boutique", "/catalogue", "/categories", "/nouveautes", "/meilleures-ventes", "/selection", "/promotions", "/livraison", "/retours", "/contact", "/blog", "/mentions-legales", "/suivi-commande"];
   return [
     ...statics.map((p) => ({ url: `${base}${p}`, changeFrequency: "daily" as const, priority: p === "" ? 1 : 0.6 })),
     ...categories.map((c) => ({ url: `${base}/categorie/${c.slug}`, lastModified: c.updatedAt, priority: 0.7 })),

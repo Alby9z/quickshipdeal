@@ -38,6 +38,7 @@ const COLS = [
     title: "Boutique",
     links: [
       ["/boutique", "Tous les produits"],
+      ["/catalogue", "Catalogue complet"],
       ["/categories", "Catégories"],
       ["/nouveautes", "Nouveautés"],
       ["/meilleures-ventes", "Meilleures ventes"],
