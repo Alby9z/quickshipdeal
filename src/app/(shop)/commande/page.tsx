@@ -11,12 +11,14 @@ import { Alert } from "@/components/ui/misc";
 import { CheckoutForm } from "@/components/shop/checkout-form";
 import { TotalsTable } from "@/components/shop/order-summary";
 import { CouponForm } from "@/components/shop/coupon-form";
+import { getAcceptedPaymentMethods } from "@/modules/payments/accepted-methods";
+import { AcceptedPaymentMethods } from "@/components/shop/accepted-payment-methods";
 
 export const metadata: Metadata = { title: "Commande", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 export default async function CheckoutPage() {
-  const [user, store] = await Promise.all([getCurrentUser(), getSetting("store")]);
+  const [user, store, paymentMethods] = await Promise.all([getCurrentUser(), getSetting("store"), getAcceptedPaymentMethods()]);
   const cart = await getCartView({ email: user?.email });
   if (cart.purchasable.length === 0) redirect("/panier");
   if (!user && !store.allowGuestCheckout) redirect("/connexion?next=/commande");
@@ -50,6 +52,7 @@ export default async function CheckoutPage() {
           <CouponForm current={cart.couponCode} error={cart.couponError} />
           <TotalsTable t={cart.totals} vatMode={cart.vatMode} shippingKnown={Boolean(cart.shippingRate)} />
           <p className="text-xs text-muted">Le montant définitif, livraison comprise, est recalculé par nos serveurs et affiché sur la page de paiement.</p>
+          <AcceptedPaymentMethods methods={paymentMethods} compact />
         </aside>
       </div>
     </div>

@@ -17,6 +17,8 @@ import { Markdown } from "@/components/shop/markdown";
 import { TrackView } from "@/components/shop/recently-viewed";
 import { JsonLd, breadcrumbJsonLd } from "@/modules/seo/jsonld";
 import { productJsonLd } from "@/modules/seo/product-jsonld";
+import { getAcceptedPaymentMethods } from "@/modules/payments/accepted-methods";
+import { AcceptedPaymentMethods } from "@/components/shop/accepted-payment-methods";
 
 export const revalidate = 60;
 
@@ -37,13 +39,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const p = await getProductBySlug((await params).slug);
   if (!p) notFound();
-  const [reviews, related, user, tax, frRate, store] = await Promise.all([
+  const [reviews, related, user, tax, frRate, store, paymentMethods] = await Promise.all([
     getApprovedReviews(p.id),
     getRelatedProducts(p.id, p.primaryCategoryId),
     getCurrentUser(),
     getSetting("tax"),
     db.shippingRate.findFirst({ where: { isActive: true, countries: { has: "FR" } }, orderBy: [{ position: "asc" }, { priceCents: "asc" }], select: { priceCents: true, freeAboveCents: true } }),
     getSetting("store"),
+    getAcceptedPaymentMethods(),
   ]);
   const [inWishlist, supplierRows] = await Promise.all([
     user ? db.wishlistItem.findFirst({ where: { productId: p.id, wishlist: { userId: user.id } }, select: { id: true } }).then(Boolean) : false,
@@ -144,6 +147,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         }
         footer={
           <>
+            <AcceptedPaymentMethods methods={paymentMethods} className="mt-5" />
             <div className="mt-5 w-full">
              <Image
                src="/icons/trust-badges-3d.webp"
