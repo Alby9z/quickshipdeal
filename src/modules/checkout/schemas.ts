@@ -23,7 +23,7 @@ export const checkoutSchema = z
     billingSameAsShipping: z.boolean(),
     billing: addressSchema.optional(),
     shippingRateId: z.string().min(1, "Choisissez un mode de livraison"),
-    acceptTerms: z.literal(true, { errorMap: () => ({ message: "Vous devez accepter les CGV" }) }),
+    acceptTerms: z.literal(true, { error: "Vous devez accepter les CGV" }),
     customerNote: z.string().trim().max(500).optional().or(z.literal("")),
   })
   .refine((d) => d.billingSameAsShipping || d.billing, { message: "Adresse de facturation requise", path: ["billing"] });

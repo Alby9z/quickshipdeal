@@ -89,7 +89,7 @@ export async function requestReturnAction(_: unknown, form: FormData): Promise<A
     const user = await requireUser();
     const orderId = z.string().parse(form.get("orderId"));
     const items = form.getAll("item").map(String).map((id) => ({ orderItemId: id, quantity: Number(form.get(`qty-${id}`) ?? 1) }));
-    const type = z.nativeEnum(ReturnType, { errorMap: () => ({ message: "Choisissez le type de demande." }) }).parse(form.get("type"));
+    const type = z.enum(ReturnType, { error: "Choisissez le type de demande." }).parse(form.get("type"));
     const r = await createReturnRequest({
       userId: user.id,
       orderId,
