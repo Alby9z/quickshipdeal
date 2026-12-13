@@ -62,3 +62,60 @@
 @media (prefers-reduced-motion: reduce) {
   .ticker-track { animation: none !important; transform: none; }
 }
+
+/* ───────────── Habillage de Noël (CSS pur : aucun script, aucune bibliothèque 3D) ───────────── */
+/* Neige : chaque flocon occupe toute la hauteur du conteneur, translateY(±100 %) = hauteur du conteneur. */
+.snowfall { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.snowflake { position: absolute; top: 0; bottom: 0; width: var(--s, 6px); animation: snow-fall var(--d, 10s) linear var(--delay, 0s) infinite; will-change: transform; }
+.snowflake::before { content: ""; display: block; width: var(--s, 6px); height: var(--s, 6px); border-radius: 9999px; background: rgb(255 255 255 / 0.9); box-shadow: 0 0 6px rgb(255 255 255 / 0.6); animation: snow-sway calc(var(--d, 10s) / 3) ease-in-out var(--delay, 0s) infinite alternate; }
+@keyframes snow-fall { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+@keyframes snow-sway { from { transform: translateX(calc(var(--drift, 16px) * -1)); } to { transform: translateX(var(--drift, 16px)); } }
+@media (max-width: 640px) { .snowflake:nth-child(n + 9) { display: none; } }
+
+/* Cadeau en 3D (cube CSS) qui tourne lentement et flotte. */
+.gift3d { --g: 128px; width: var(--g); height: var(--g); perspective: 900px; }
+@media (max-width: 640px) { .gift3d { --g: 96px; } }
+.gift3d-float { width: 100%; height: 100%; animation: gift-float 4s ease-in-out infinite; transform-style: preserve-3d; }
+.gift3d-box { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; animation: gift-spin 14s linear infinite; }
+.gift3d-face { position: absolute; inset: 0; border-radius: 6px; backface-visibility: hidden;
+  background:
+    linear-gradient(90deg, transparent 42%, #f6c445 42%, #ffe08a 50%, #f6c445 58%, transparent 58%),
+    linear-gradient(135deg, #e0262f, #a3121b);
+  box-shadow: inset 0 0 18px rgb(0 0 0 / 0.25); }
+.gift3d-face.f-front { transform: translateZ(calc(var(--g) / 2)); }
+.gift3d-face.f-back { transform: rotateY(180deg) translateZ(calc(var(--g) / 2)); }
+.gift3d-face.f-right { transform: rotateY(90deg) translateZ(calc(var(--g) / 2)); }
+.gift3d-face.f-left { transform: rotateY(-90deg) translateZ(calc(var(--g) / 2)); }
+.gift3d-face.f-top { transform: rotateX(90deg) translateZ(calc(var(--g) / 2));
+  background:
+    linear-gradient(90deg, transparent 42%, #f6c445 42%, #ffe08a 50%, #f6c445 58%, transparent 58%),
+    linear-gradient(0deg, transparent 42%, #f6c445 42%, #ffe08a 50%, #f6c445 58%, transparent 58%),
+    linear-gradient(135deg, #ef3b44, #b5161f); }
+.gift3d-face.f-bottom { transform: rotateX(-90deg) translateZ(calc(var(--g) / 2)); background: #7d0d14; }
+.gift3d-bow { position: absolute; left: 50%; top: 0; width: 46%; height: 24%; transform: translate(-50%, -78%) translateZ(calc(var(--g) / 2)); }
+.gift3d-bow::before, .gift3d-bow::after { content: ""; position: absolute; bottom: 0; width: 50%; height: 100%; border: 6px solid #f6c445; border-radius: 50% 50% 10% 50%; }
+.gift3d-bow::before { left: 0; transform: rotate(-20deg); }
+.gift3d-bow::after { right: 0; transform: scaleX(-1) rotate(-20deg); }
+.gift3d-shadow { margin: 14px auto 0; width: 70%; height: 12px; border-radius: 9999px; background: radial-gradient(closest-side, rgb(0 0 0 / 0.35), transparent); animation: gift-shadow 4s ease-in-out infinite; }
+@keyframes gift-spin { from { transform: rotateX(-18deg) rotateY(0deg); } to { transform: rotateX(-18deg) rotateY(360deg); } }
+@keyframes gift-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes gift-shadow { 0%, 100% { transform: scaleX(1); opacity: 1; } 50% { transform: scaleX(0.82); opacity: 0.7; } }
+
+/* Boules de Noël suspendues (relief par dégradé, balancement 3D). */
+.bauble { position: absolute; top: 0; transform-origin: top center; animation: bauble-swing var(--d, 5s) ease-in-out var(--delay, 0s) infinite alternate; }
+.bauble::before { content: ""; display: block; margin: 0 auto; width: 1px; height: var(--len, 40px); background: rgb(255 255 255 / 0.45); }
+.bauble > span { display: block; width: var(--b, 26px); height: var(--b, 26px); border-radius: 9999px; background: radial-gradient(circle at 32% 30%, #fff 0 6%, var(--c, #e0262f) 26%, color-mix(in srgb, var(--c, #e0262f) 55%, #000) 100%); box-shadow: 0 6px 14px rgb(0 0 0 / 0.3); }
+@keyframes bauble-swing { from { transform: perspective(400px) rotateZ(-7deg) rotateY(-20deg); } to { transform: perspective(400px) rotateZ(7deg) rotateY(20deg); } }
+
+/* Carte produit « de Noël » : légère inclinaison 3D au survol (ordinateur uniquement). */
+@media (hover: hover) and (min-width: 1024px) {
+  .tilt-3d { transition: transform 0.35s ease, box-shadow 0.35s ease; transform-style: preserve-3d; }
+  .tilt-3d:hover { transform: perspective(900px) rotateX(4deg) rotateY(-5deg) translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall { display: none; }
+  .gift3d-box { animation: none; transform: rotateX(-18deg) rotateY(-32deg); }
+  .gift3d-float, .gift3d-shadow, .bauble { animation: none; }
+  .tilt-3d:hover { transform: none; }
+}

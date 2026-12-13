@@ -7,6 +7,7 @@ import { cartCount } from "@/modules/cart/service";
 import { getCurrentUser } from "@/modules/auth/session";
 import { Logo } from "./logo";
 import { DesktopShopMenu, MobileMenu } from "./shop-menu";
+import { getChristmas } from "@/modules/seasonal/service";
 
 const NAV = [
   { href: "/boutique", label: "Boutique" },
@@ -19,7 +20,9 @@ const NAV = [
 const NAV_LINK = "rounded-lg px-3 py-1.5 font-medium text-night-900 hover:bg-surface";
 
 export async function Header() {
-  const [categories, count, user] = await Promise.all([getNavCategories(), cartCount(), getCurrentUser()]);
+  const [categories, count, user, christmas] = await Promise.all([getNavCategories(), cartCount(), getCurrentUser(), getChristmas()]);
+  // Seul ajout autorisé à la navigation : un lien de saison dans le menu Boutique.
+  const season = christmas.active ? { href: "/noel", label: "Idées cadeaux de Noël" } : null;
 
   return (
     <header className="sticky top-0 z-40 border-b border-line/80 bg-white/90 backdrop-blur-xl">
@@ -38,7 +41,7 @@ export async function Header() {
       </div>
 
       <div className="container-page flex h-18 items-center gap-2 py-3 sm:gap-4">
-        <MobileMenu nav={NAV} categories={categories} />
+        <MobileMenu nav={NAV} categories={categories} season={season} />
         <Logo />
 
         <form action="/recherche" role="search" className="relative mx-auto hidden max-w-xl flex-1 md:block">
@@ -94,7 +97,7 @@ export async function Header() {
         <div className="container-page flex h-12 items-center gap-1 text-sm">
           {NAV.map((n) =>
             n.href === "/boutique" && categories.length > 0 ? (
-              <DesktopShopMenu key={n.href} label={n.label} categories={categories} className={NAV_LINK} />
+              <DesktopShopMenu key={n.href} label={n.label} categories={categories} className={NAV_LINK} season={season} />
             ) : (
               <Link key={n.href} href={n.href} className={NAV_LINK}>{n.label}</Link>
             ),

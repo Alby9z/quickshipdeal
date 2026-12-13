@@ -17,6 +17,8 @@ import { Reveal } from "@/components/shop/motion";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
 import { PromoShowcase } from "@/components/shop/promo-showcase";
 import { EmptyState } from "@/components/ui/misc";
+import { ChristmasHomeBanner, Snowfall } from "@/components/seasonal/christmas";
+import { getChristmas } from "@/modules/seasonal/service";
 
 export const revalidate = 60;
 
@@ -134,7 +136,7 @@ const FAQ = [
 ];
 
 export default async function HomePage() {
-  const s = await homeSections();
+  const [s, christmas] = await Promise.all([homeSections(), getChristmas()]);
   const empty = s.count === 0;
 
   const websiteJsonLd = {
@@ -182,6 +184,7 @@ export default async function HomePage() {
         />
 
         <div className="bg-grid absolute inset-0" aria-hidden />
+        {christmas.snow && <Snowfall />}
         <div
           className="absolute -left-40 top-10 size-[28rem] rounded-full bg-electric-500/25 blur-3xl"
           aria-hidden
@@ -286,6 +289,8 @@ export default async function HomePage() {
           ))}
         </ul>
       </section>
+
+      {christmas.active && <ChristmasHomeBanner snow={christmas.snow} />}
 
       {s.categories.length > 0 && (
         <Section eyebrow="Explorer" title="Catégories" href="/categories">

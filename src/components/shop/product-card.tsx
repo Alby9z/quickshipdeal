@@ -70,10 +70,10 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
   );
 }
 
-export function ProductGrid({ products }: { products: ProductCardData[] }) {
+export function ProductGrid({ products, itemClassName }: { products: ProductCardData[]; itemClassName?: string }) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
-      {products.map((p, i) => <ProductCard key={p.id} product={p} priority={i < 4} />)}
+      {products.map((p, i) => (itemClassName ? <div key={p.id} className={itemClassName}><ProductCard product={p} priority={i < 4} /></div> : <ProductCard key={p.id} product={p} priority={i < 4} />))}
     </div>
   );
 }

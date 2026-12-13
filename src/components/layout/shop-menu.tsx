@@ -5,11 +5,23 @@ import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Menu, ShoppingBag } from "lucide-react";
+import { ChevronDown, ChevronRight, Gift, Menu, ShoppingBag } from "lucide-react";
 import type { NavCategory } from "@/modules/catalog/repository";
 import { cn } from "@/lib/utils";
 
 type NavLink = { href: string; label: string };
+/** Lien de saison affiché dans le menu Boutique (ex. sélection de Noël), absent hors saison. */
+export type SeasonLink = { href: string; label: string } | null;
+
+function SeasonItem({ link, className }: { link: SeasonLink; className: string }) {
+  if (!link) return null;
+  return (
+    <Link href={link.href} className={cn("flex items-center gap-2 rounded-lg text-sm font-semibold text-[#b3121f] hover:bg-red-50", className)}>
+      <Gift className="size-4 shrink-0" aria-hidden />
+      {link.label}
+    </Link>
+  );
+}
 
 /** Ferme le menu quand un lien du panneau est choisi (y compris vers la page déjà ouverte). */
 function closeOnLink(close: () => void) {
@@ -52,7 +64,7 @@ function Thumb({ src, size, className }: { src: string | null; size: number; cla
  * Bouton « Boutique » de la barre principale (ordinateur).
  * Même apparence que les autres liens ; au clic, ouvre un panneau univers → sous-catégories.
  */
-export function DesktopShopMenu({ label, categories, className }: { label: string; categories: NavCategory[]; className: string }) {
+export function DesktopShopMenu({ label, categories, className, season = null }: { label: string; categories: NavCategory[]; className: string; season?: SeasonLink }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(categories[0]?.id ?? null);
   const ref = useRef<HTMLDivElement>(null);
@@ -101,6 +113,11 @@ export function DesktopShopMenu({ label, categories, className }: { label: strin
                   Toute la boutique
                 </Link>
               </li>
+              {season && (
+                <li>
+                  <SeasonItem link={season} className="px-3 py-2" />
+                </li>
+              )}
             </ul>
             {current && (
               <div>
@@ -143,7 +160,7 @@ export function DesktopShopMenu({ label, categories, className }: { label: strin
 }
 
 /** Menu mobile (icône ☰) : liens principaux, « Boutique » en accordéon univers → sous-catégories. */
-export function MobileMenu({ nav, categories }: { nav: NavLink[]; categories: NavCategory[] }) {
+export function MobileMenu({ nav, categories, season = null }: { nav: NavLink[]; categories: NavCategory[]; season?: SeasonLink }) {
   const [open, setOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -178,6 +195,7 @@ export function MobileMenu({ nav, categories }: { nav: NavLink[]; categories: Na
                     <Link href="/boutique" className="block rounded-lg px-3 py-2 text-sm font-semibold text-electric-500 hover:bg-surface">
                       Toute la boutique
                     </Link>
+                    <SeasonItem link={season} className="min-h-11 px-3" />
                     {categories.map((c) => (
                       <div key={c.id}>
                         <button
