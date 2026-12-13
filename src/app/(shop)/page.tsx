@@ -91,7 +91,7 @@ const TRUST_ITEMS = [
   {
     image: "security-shield.webp",
     title: "Paiement sécurisé",
-    description: "Stripe, carte bancaire, Apple Pay et Google Pay",
+    description: "Traité par Stripe, vos données bancaires restent chez Stripe",
     alt: "Illustration du paiement sécurisé",
   },
   {
