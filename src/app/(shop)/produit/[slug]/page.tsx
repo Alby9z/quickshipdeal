@@ -1,3 +1,4 @@
+import { fitDescription, fitTitle, PRODUCT_COMPLEMENT } from "@/lib/seo-text";
 import Image from "next/image";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -27,8 +28,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!p) return { title: "Produit introuvable" };
   const img = p.images[0];
   return {
-    title: p.seo?.title ?? p.name,
-    description: p.seo?.description ?? p.shortDescription ?? undefined,
+    title: p.seo?.title ?? fitTitle(p.name),
+    description: p.seo?.description ?? fitDescription(p.shortDescription, PRODUCT_COMPLEMENT),
     alternates: { canonical: `/produit/${p.slug}` },
     robots: p.seo?.noIndex ? { index: false, follow: true } : undefined,
     openGraph: { title: p.name, description: p.shortDescription ?? undefined, images: img ? [{ url: img.url, alt: p.name }] : undefined, type: "website" },

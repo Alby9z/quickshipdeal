@@ -23,9 +23,9 @@ import { getChristmas } from "@/modules/seasonal/service";
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-  title: "Boutique en ligne | Maison, quotidien et high-tech",
+  title: "Boutique en ligne : maison et high-tech",
   description:
-    "Découvrez QuickShipDeals, votre boutique en ligne : produits pour la maison, équipements du quotidien et high-tech. Paiement sécurisé, prix TTC affichés et suivi de livraison.",
+    "QuickShipDeals, boutique en ligne : maison, équipements du quotidien et high-tech. Paiement sécurisé, prix TTC affichés et suivi de livraison.",
   alternates: {
     canonical: "/",
   },
