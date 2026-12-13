@@ -36,6 +36,7 @@ export function markdownToText(md: string): string {
     .replace(/^#{1,6}\s+.*$/gm, " ")
     .replace(/!\[[^\]]*]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)]\([^)]*\)/g, "$1")
+    .replace(/\[[^\]]*]?/g, " ") // texte provisoire entre crochets (« [À COMPLÉTER…] ») : jamais dans une description
     .replace(/[*_`>|]/g, " ")
     .replace(/^\s*[-+]\s+/gm, " ")
     .replace(/\s+/g, " ")

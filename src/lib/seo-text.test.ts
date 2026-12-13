@@ -45,6 +45,9 @@ describe("markdownToText / clip", () => {
   it("retire titres, liens et emphases", () => {
     expect(markdownToText("# Titre\n\nNous **livrons** en [France](/livraison).\n- vite")).toBe("Nous livrons en France. vite");
   });
+  it("ignore le texte provisoire entre crochets", () => {
+    expect(markdownToText("QuickShipDeals est une boutique. [À COMPLÉTER : historique] Notre mission")).toBe("QuickShipDeals est une boutique. Notre mission");
+  });
   it("clip ne dépasse jamais la limite", () => {
     expect(clip("x ".repeat(200), 155).length).toBeLessThanOrEqual(155);
   });
