@@ -1,3 +1,4 @@
+import { clip, markdownToText } from "@/lib/seo-text";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FileClock } from "lucide-react";
@@ -10,7 +11,9 @@ import { formatDate } from "@/lib/utils";
 export async function cmsMetadata(key: string, path: string): Promise<Metadata> {
   const p = await db.page.findUnique({ where: { key }, include: { seo: true } });
   if (!p) return {};
-  return { title: p.seo?.title ?? p.title, description: p.seo?.description ?? undefined, alternates: { canonical: path }, robots: p.status !== "PUBLISHED" || p.seo?.noIndex ? { index: false } : undefined };
+  // Sans description SEO saisie : début du contenu publié, coupé proprement (jamais de page sans meta description).
+  const description = p.seo?.description ?? (clip(markdownToText(p.content), 155) || undefined);
+  return { title: p.seo?.title ?? p.title, description, alternates: { canonical: path }, robots: p.status !== "PUBLISHED" || p.seo?.noIndex ? { index: false } : undefined };
 }
 
 /** Page de contenu administrable. Non publiée : visible uniquement par l'équipe (aperçu). */

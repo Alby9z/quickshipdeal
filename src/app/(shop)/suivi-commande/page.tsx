@@ -7,7 +7,13 @@ import { Alert, PageHeader } from "@/components/ui/misc";
 import { Button } from "@/components/ui/button";
 import { Input, Field } from "@/components/ui/form";
 
-export const metadata: Metadata = { title: "Suivi de commande", description: "Suivez votre commande QuickShipDeals avec votre numéro de commande et votre e-mail." };
+// Page utilitaire (formulaire) : accessible mais non indexée, et absente du sitemap.
+export const metadata: Metadata = {
+  title: "Suivi de commande",
+  description: "Suivez votre commande QuickShipDeals avec votre numéro de commande et votre e-mail.",
+  alternates: { canonical: "/suivi-commande" },
+  robots: { index: false, follow: true },
+};
 export const dynamic = "force-dynamic";
 
 export default async function TrackingPage({ searchParams }: { searchParams: Promise<{ commande?: string; email?: string; cle?: string }> }) {

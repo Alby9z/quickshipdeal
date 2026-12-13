@@ -1,3 +1,4 @@
+import { CATEGORY_COMPLEMENT, fitDescription, fitTitle } from "@/lib/seo-text";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -26,8 +27,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const c = await load((await params).slug);
   if (!c) return {};
   return {
-    title: c.seo?.title ?? c.name,
-    description: c.seo?.description ?? c.description ?? `Produits de la catégorie ${c.name} sur QuickShipDeals.`,
+    title: c.seo?.title ?? fitTitle(c.name),
+    description: c.seo?.description ?? fitDescription(c.description ?? `Produits de la catégorie ${c.name}.`, CATEGORY_COMPLEMENT),
     alternates: { canonical: `/categorie/${c.slug}` },
     robots: c.seo?.noIndex ? { index: false } : undefined,
   };
