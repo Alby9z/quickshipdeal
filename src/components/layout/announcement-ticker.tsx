@@ -1,6 +1,11 @@
 import Link from "next/link";
-import { Megaphone } from "lucide-react";
+import { Megaphone, Snowflake } from "lucide-react";
 import { activeTickerItems, type TickerItem } from "@/modules/banners/service";
+import { getChristmas } from "@/modules/seasonal/service";
+import { cn } from "@/lib/utils";
+
+/** Message de saison ajouté au bandeau pendant la période de Noël (aucune promesse de prix ni de délai). */
+const CHRISTMAS_ITEM: TickerItem = { id: "noel", text: "🎄 C'est bientôt Noël : découvrez nos idées cadeaux", href: "/noel", linkLabel: "Voir la sélection", external: false };
 
 function Item({ item, hidden = false }: { item: TickerItem; hidden?: boolean }) {
   const content = (
@@ -24,13 +29,19 @@ function Item({ item, hidden = false }: { item: TickerItem; hidden?: boolean }) 
  * Mouvement réduit demandé par le système : pas d'animation, défilement manuel.
  */
 export async function AnnouncementTicker() {
-  const items = await activeTickerItems().catch(() => []);
+  const [dbItems, christmas] = await Promise.all([activeTickerItems().catch(() => []), getChristmas()]);
+  const items = christmas.active && !dbItems.some((i) => i.href === "/noel") ? [CHRISTMAS_ITEM, ...dbItems] : dbItems;
   if (items.length === 0) return null;
+  const Icon = christmas.active ? Snowflake : Megaphone;
   const single = items.length === 1;
   return (
-    <div className="relative bg-orange-500 text-white" role="region" aria-label="Informations et offres">
+    <div
+      className={cn("relative text-white", christmas.active ? "bg-gradient-to-r from-[#a3121b] via-[#c81e28] to-[#0f6b3a]" : "bg-orange-500")}
+      role="region"
+      aria-label="Informations et offres"
+    >
       <div className="container-page flex h-9 items-center gap-2 overflow-hidden">
-        <Megaphone className="hidden size-4 shrink-0 sm:block" aria-hidden />
+        <Icon className="hidden size-4 shrink-0 sm:block" aria-hidden />
         {single ? (
           <div className="flex min-w-0 flex-1 justify-center overflow-x-auto"><Item item={items[0]!} /></div>
         ) : (

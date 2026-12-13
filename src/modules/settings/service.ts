@@ -136,7 +136,21 @@ export const privacySchema = z.object({
 });
 export type PrivacySettings = z.infer<typeof privacySchema>;
 
-const schemas = { privacy: privacySchema, newsletter: newsletterSchema, security: securitySchema, business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
+/**
+ * Habillage saisonnier de Noël (bandeau festif, neige, décor 3D, page /noel, lien dans le menu Boutique).
+ * Actif par défaut du 1er au 26 décembre ; désactivable à tout moment depuis Marketing → Noël.
+ */
+export const seasonalSchema = z.object({
+  christmasEnabled: z.boolean().default(true),
+  /** Début et fin (incluse) au format MM-JJ, heure de Paris. */
+  christmasStart: z.string().regex(/^\d{2}-\d{2}$/).default("12-01"),
+  christmasEnd: z.string().regex(/^\d{2}-\d{2}$/).default("12-26"),
+  /** Flocons animés (désactivés automatiquement si l'appareil demande moins d'animations). */
+  snow: z.boolean().default(true),
+});
+export type SeasonalSettings = z.infer<typeof seasonalSchema>;
+
+const schemas = { seasonal: seasonalSchema, privacy: privacySchema, newsletter: newsletterSchema, security: securitySchema, business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
 type Key = keyof typeof schemas;
 type Value<K extends Key> = z.infer<(typeof schemas)[K]>;
 

@@ -9,6 +9,7 @@ import { publicProductWhere } from "@/modules/catalog/repository";
 import { applicableVatBps, effectivePrice, promoInputs } from "@/modules/pricing/pricing";
 import { getSetting } from "@/modules/settings/service";
 import { computeTotals, type CouponInput } from "./totals";
+import { COUPON_MARGIN_ERROR, couponMarginCheck } from "./margin-guard";
 import { variantImageFromRaw } from "@/modules/catalog/product-options";
 
 export const CART_COOKIE = "qsd_cart";
@@ -28,6 +29,8 @@ const cartInclude = {
           images: { orderBy: { position: "asc" }, take: 1 },
           promotions: { include: { promotion: true } },
           inventory: true,
+          // Transport fournisseur (garde-fou des codes promo : aucune vente à perte).
+          supplierProducts: { select: { freightCents: true } },
         },
       },
       // Photo propre à la variante (données fournisseur, lecture seule) pour afficher la bonne couleur au panier.
@@ -64,6 +67,13 @@ function availableQuantity(product: CartRow["items"][number]["product"], variant
   const inv = variant?.inventory ?? product.inventory;
   if (!inv) return MAX_QTY;
   return Math.max(0, Math.min(MAX_QTY, inv.quantity - inv.reserved));
+}
+
+/** Transport fournisseur unitaire du produit (le plus cher de ses références), 0 sans fournisseur, null si inconnu. */
+function lineFreight(p: { supplierId: string | null; supplierProducts: { freightCents: number | null }[] }): number | null {
+  if (!p.supplierId) return 0;
+  const known = p.supplierProducts.map((s) => s.freightCents).filter((x): x is number => x != null);
+  return known.length ? Math.max(...known) : null;
 }
 
 export async function addToCart(productId: string, variantId: string | null, quantity: number) {
@@ -176,6 +186,9 @@ export async function getCartView(opts: { shippingRateId?: string | null; countr
       unitCents,
       compareAtCents: base.compareAtCents,
       costCents: item.variant?.costPriceCents ?? p.costPriceCents,
+      freightCents: lineFreight(p),
+      // TVA prudente pour le garde-fou des codes promo : régime non choisi = TVA normale due.
+      guardVatBps: tax.vatMode === "FRANCHISE" ? 0 : p.vatRateBps,
       vatRateBps: applicableVatBps(p.vatRateBps, tax.vatMode),
       available: visible && max > 0,
       supplierId: p.supplierId,
@@ -198,13 +211,30 @@ export async function getCartView(opts: { shippingRateId?: string | null; countr
   const rates = await db.shippingRate.findMany({ where: { isActive: true, countries: { has: country } }, orderBy: [{ position: "asc" }, { priceCents: "asc" }], include: { carrier: true } });
   const rate = rates.find((r) => r.id === opts.shippingRateId) ?? rates[0] ?? null;
 
-  const totals = computeTotals(
-    purchasable.map((l) => ({ key: l.id, unitCents: l.unitCents, quantity: l.purchasableQty, vatRateBps: l.vatRateBps, costCents: l.costCents })),
-    coupon,
-    rate ? { priceCents: rate.priceCents, freeAboveCents: rate.freeAboveCents } : null,
-    applicableVatBps(tax.defaultVatRateBps, tax.vatMode),
-  );
+  const shippingVatBps = applicableVatBps(tax.defaultVatRateBps, tax.vatMode);
+  const totalsLines = purchasable.map((l) => ({ key: l.id, unitCents: l.unitCents, quantity: l.purchasableQty, vatRateBps: l.vatRateBps, costCents: l.costCents }));
+  const shippingInput = rate ? { priceCents: rate.priceCents, freeAboveCents: rate.freeAboveCents } : null;
+  let totals = computeTotals(totalsLines, coupon, shippingInput, shippingVatBps);
   if (totals.couponError) couponError = totals.couponError;
+  // Aucune vente à perte : un code qui ferait passer la commande sous son coût complet n'est pas appliqué.
+  if (coupon && totals.couponApplied) {
+    const check = couponMarginCheck(
+      purchasable.map((l) => ({
+        grossAfterDiscountCents: l.unitCents * l.purchasableQty - (totals.lineDiscounts[l.id] ?? 0),
+        quantity: l.purchasableQty,
+        vatRateBps: l.guardVatBps,
+        costCents: l.costCents,
+        freightCents: l.freightCents,
+      })),
+      totals.shippingCents,
+      tax.vatMode === "FRANCHISE" ? 0 : tax.defaultVatRateBps,
+      totals.totalCents,
+    );
+    if (!check.ok) {
+      totals = computeTotals(totalsLines, null, shippingInput, shippingVatBps);
+      couponError = COUPON_MARGIN_ERROR;
+    }
+  }
 
   return {
     cartId: cart?.id ?? null,
