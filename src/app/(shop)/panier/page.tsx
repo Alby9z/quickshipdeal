@@ -11,12 +11,14 @@ import { Button } from "@/components/ui/button";
 import { CartLineControls } from "@/components/shop/cart-line-controls";
 import { CouponForm } from "@/components/shop/coupon-form";
 import { TotalsTable } from "@/components/shop/order-summary";
+import { getAcceptedPaymentMethods } from "@/modules/payments/accepted-methods";
+import { AcceptedPaymentMethods } from "@/components/shop/accepted-payment-methods";
 
 export const metadata: Metadata = { title: "Panier", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 export default async function CartPage({ searchParams }: { searchParams: Promise<{ paiement?: string }> }) {
-  const [cart, sp] = await Promise.all([getCartView(), searchParams]);
+  const [cart, sp, paymentMethods] = await Promise.all([getCartView(), searchParams, getAcceptedPaymentMethods()]);
   return (
     <div className="container-page mt-10">
       <h1 className="text-3xl font-extrabold">Votre panier</h1>
@@ -64,6 +66,7 @@ export default async function CartPage({ searchParams }: { searchParams: Promise
             <Button asChild size="lg" className="w-full" aria-disabled={cart.purchasable.length === 0}>
               <Link href="/commande">Passer commande <ArrowRight /></Link>
             </Button>
+            <AcceptedPaymentMethods methods={paymentMethods} compact />
           </aside>
         </div>
       )}
