@@ -34,7 +34,7 @@ export default async function OrdersAdmin({ searchParams }: { searchParams: Prom
       <Table head={["Commande", "Date", "Client", "Articles", "Total", "Paiement", "Statut"]} empty={rows.length === 0}>
         {rows.map((o) => (
           <tr key={o.id} className="hover:bg-surface/60">
-            <Td><Link href={`/admin/commandes/${o.id}`} className="font-semibold hover:text-electric-600">{o.number}</Link></Td>
+            <Td><Link href={`/admin/commandes/${o.id}`} className="font-semibold hover:text-electric-600">{o.number}</Link>{o.isTest && <Badge tone="neutral" className="ml-2">test</Badge>}</Td>
             <Td className="whitespace-nowrap">{formatDate(o.createdAt, true)}</Td>
             <Td>{o.email}{!o.userId && <span className="ml-1 text-xs text-muted">(invité)</span>}</Td>
             <Td>{o._count.items}</Td>

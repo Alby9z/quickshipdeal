@@ -92,4 +92,49 @@ export function integrationStatus() {
 }
 export type IntegrationKey = keyof ReturnType<typeof integrationStatus>;
 
+export type IntegrationState = "ok" | "warn" | "off" | "optional";
+export type IntegrationLine = { label: string; state: IntegrationState; text: string; detail: string };
+
+/** Mode d'une clé Stripe d'après son préfixe (aucune valeur n'est exposée). */
+export function stripeKeyMode(key: string | undefined): "live" | "test" | "unknown" | null {
+  if (!key) return null;
+  if (/^(sk|rk)_live_/.test(key)) return "live";
+  if (/^(sk|rk)_test_/.test(key)) return "test";
+  return "unknown";
+}
+
+/**
+ * État lisible des 4 intégrations du panneau d'administration. Contrairement au simple « configuré /
+ * non configuré », il distingue ce qui manque vraiment de ce qui est volontairement absent :
+ * - Redis n'est pas nécessaire : les tâches de fond tournent sur Vercel Schedules (vercel.json) ;
+ * - le stockage R2/S3 n'est utile que pour téléverser ses propres images (les images produits sont chez CJ).
+ */
+export function integrationReport(): IntegrationLine[] {
+  const e = env();
+  const st = integrationStatus();
+  const mode = stripeKeyMode(e.STRIPE_SECRET_KEY);
+  const stripe: IntegrationLine =
+    !e.STRIPE_SECRET_KEY
+      ? { label: "Stripe", state: "off", text: "non configuré", detail: "STRIPE_SECRET_KEY manquante : aucun paiement possible." }
+      : !e.STRIPE_WEBHOOK_SECRET
+        ? { label: "Stripe", state: "warn", text: "webhook manquant", detail: "STRIPE_WEBHOOK_SECRET manquant : les paiements ne seraient pas confirmés." }
+        : mode === "live"
+          ? { label: "Stripe", state: "ok", text: "mode réel", detail: "Clé secrète live et secret de webhook présents." }
+          : mode === "test"
+            ? { label: "Stripe", state: e.APP_ENV === "production" ? "warn" : "ok", text: "mode test", detail: "Clé de test : paiements fictifs, commandes marquées « test »." }
+            : { label: "Stripe", state: "warn", text: "clé inattendue", detail: "La clé secrète ne commence ni par sk_live_ ni par sk_test_." };
+  return [
+    stripe,
+    st.resend
+      ? { label: "Resend", state: "ok", text: "configuré", detail: "Clé d'API et expéditeur présents." }
+      : { label: "Resend", state: "off", text: "non configuré", detail: "RESEND_API_KEY ou EMAIL_FROM manquant : aucun e-mail envoyé." },
+    st.storage
+      ? { label: "Stockage R2", state: "ok", text: "configuré", detail: "Téléversement d'images activé." }
+      : { label: "Stockage R2", state: "optional", text: "facultatif", detail: "Non requis : les images produits sont hébergées par le fournisseur. Utile seulement pour téléverser vos propres images." },
+    st.redis
+      ? { label: "Tâches de fond", state: "ok", text: "Redis + worker", detail: "Files d'attente BullMQ actives." }
+      : { label: "Tâches de fond", state: "ok", text: "Vercel Schedules", detail: "Redis non requis : synchro CJ toutes les heures et maintenance toutes les 15 min (e-mails, paiements, suivi, alertes)." },
+  ];
+}
+
 export const siteUrl = () => env().NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");

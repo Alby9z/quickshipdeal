@@ -21,12 +21,15 @@ const BUSINESS_FIELDS: [string, string, string?][] = [
 const INTEGRATIONS: [string, keyof ReturnType<typeof integrationStatus>, string][] = [
   ["Stripe (paiement)", "stripe", "STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY"],
   ["Resend (e-mails)", "resend", "RESEND_API_KEY, EMAIL_FROM, RESEND_WEBHOOK_SECRET"],
-  ["Stockage R2 / S3", "storage", "S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET, S3_PUBLIC_URL"],
-  ["Redis (worker, files d'attente)", "redis", "REDIS_URL"],
+  ["Stockage R2 / S3 (facultatif : images produits hébergées par le fournisseur)", "storage", "S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_BUCKET, S3_PUBLIC_URL"],
+  ["Redis (facultatif : tâches de fond assurées par Vercel Schedules)", "redis", "REDIS_URL"],
   ["BigBuy", "bigbuy", "BIGBUY_API_KEY"], ["CJ Dropshipping", "cjdropshipping", "CJ_API_KEY"],
   ["17TRACK", "track17", "TRACK17_API_KEY"], ["AfterShip", "aftership", "AFTERSHIP_API_KEY"],
   ["API REST v1", "apiV1", "API_V1_TOKEN"], ["Sentry", "sentry", "SENTRY_DSN"],
 ];
+
+/** Intégrations dont l'absence est normale aujourd'hui (pas d'alerte orange). */
+const OPTIONAL_INTEGRATIONS = new Set<string>(["storage", "redis", "bigbuy", "track17", "aftership", "sentry"]);
 
 const RETENTION_LABELS: Record<keyof typeof RETENTION_DAYS, string> = {
   expiredSessions: "Sessions de connexion expirées", expiredVerifications: "Jetons de vérification expirés", rateLimits: "Compteurs anti-abus",
@@ -122,7 +125,7 @@ export default async function Settings() {
       <Panel title="Intégrations">
         <p className="mb-3 text-sm text-muted">Les clés se renseignent uniquement dans les variables d&apos;environnement de l&apos;hébergeur (jamais dans la base ni dans le code).</p>
         <ul className="divide-y divide-line text-sm">
-          {INTEGRATIONS.map(([l, k, vars]) => <li key={k} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{l}</strong><br /><code className="text-xs text-muted">{vars}</code></span><Badge tone={st[k] ? "green" : "amber"}>{st[k] ? "configuré" : "non configuré"}</Badge></li>)}
+          {INTEGRATIONS.map(([l, k, vars]) => <li key={k} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><strong>{l}</strong><br /><code className="text-xs text-muted">{vars}</code></span><Badge tone={st[k] ? "green" : OPTIONAL_INTEGRATIONS.has(k) ? "neutral" : "amber"}>{st[k] ? "configuré" : OPTIONAL_INTEGRATIONS.has(k) ? "non utilisé" : "non configuré"}</Badge></li>)}
         </ul>
       </Panel>
     </div>
