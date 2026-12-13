@@ -181,6 +181,10 @@ export async function launchChecklist() {
   if (!b.hostName) issues.push("Hébergeur du site non renseigné (mentions légales).");
   if (b.registeredAddress && b.contactAddress && b.registeredAddress !== b.contactAddress)
     issues.push("L'adresse de contact diffère du siège inscrit au RCS : mettre à jour le registre ou les mentions.");
+  const activeRates = await db.shippingRate.count({ where: { isActive: true } });
+  if (activeRates === 0) issues.push("Aucun tarif de livraison actif : le panier affiche « Non disponible » et aucune commande n'est possible (Ventes → Transporteurs et tarifs).");
+  const draftLegal = await db.page.count({ where: { key: { in: ["terms", "returns", "shipping", "privacy", "cookies"] }, status: { not: "PUBLISHED" } } });
+  if (draftLegal > 0) issues.push(`${draftLegal} page(s) obligatoire(s) non publiée(s) (CGV, retours, livraison, confidentialité, cookies) : Contenu → Pages.`);
   const legalPages = await db.page.count({ where: { needsLegalReview: true } });
   if (legalPages > 0) issues.push(`${legalPages} page(s) légale(s) à faire valider par un professionnel.`);
   return issues;

@@ -34,12 +34,13 @@ export function resolvePeriod(p?: string, from?: string, to?: string, now = new 
  * - Bénéfice estimé = marge brute + frais de port facturés − remboursements (hors coûts de transport réels non connus).
  */
 export async function dashboardKpis(period: Period) {
-  const paidWhere = { paidAt: { gte: period.from, lte: period.to }, status: { in: PAID_STATUSES.concat(["REFUNDED"]) } };
+  // Les commandes de test (paiement Stripe en mode test, ou marquées « test » dans l'admin) ne comptent jamais.
+  const paidWhere = { isTest: false, paidAt: { gte: period.from, lte: period.to }, status: { in: PAID_STATUSES.concat(["REFUNDED"]) } };
   const [agg, refunds, ordersCount, pending, customers, newCustomers, published, unavailable, inDelivery, latest, alerts] = await Promise.all([
     db.order.aggregate({ where: paidWhere, _sum: { totalCents: true, costTotalCents: true, taxCents: true, shippingCents: true, discountCents: true, subtotalCents: true }, _count: true }),
-    db.refund.aggregate({ where: { status: "SUCCEEDED", updatedAt: { gte: period.from, lte: period.to } }, _sum: { amountCents: true }, _count: true }),
-    db.order.count({ where: { createdAt: { gte: period.from, lte: period.to } } }),
-    db.order.count({ where: { status: { in: ["PAID", "CONFIRMED", "SUPPLIER_PROCESSING", "SUPPLIER_ORDERED", "AWAITING_SHIPMENT"] } } }),
+    db.refund.aggregate({ where: { status: "SUCCEEDED", order: { isTest: false }, updatedAt: { gte: period.from, lte: period.to } }, _sum: { amountCents: true }, _count: true }),
+    db.order.count({ where: { isTest: false, createdAt: { gte: period.from, lte: period.to } } }),
+    db.order.count({ where: { isTest: false, status: { in: ["PAID", "CONFIRMED", "SUPPLIER_PROCESSING", "SUPPLIER_ORDERED", "AWAITING_SHIPMENT"] } } }),
     db.user.count({ where: { deletedAt: null, roles: { some: { role: { key: "CUSTOMER" } } } } }),
     db.user.count({ where: { deletedAt: null, createdAt: { gte: period.from, lte: period.to }, roles: { some: { role: { key: "CUSTOMER" } } } } }),
     db.product.count({ where: { status: "PUBLISHED", deletedAt: null } }),
@@ -79,7 +80,7 @@ export async function revenueSeries(period: Period) {
   const trunc = period.bucket;
   const rows = await db.$queryRawUnsafe<{ bucket: Date; revenue: bigint; orders: bigint }[]>(
     `SELECT date_trunc('${trunc}', "paidAt" AT TIME ZONE 'Europe/Paris') AS bucket, COALESCE(SUM("totalCents"),0)::bigint AS revenue, COUNT(*)::bigint AS orders
-     FROM "Order" WHERE "paidAt" >= $1 AND "paidAt" <= $2 GROUP BY 1 ORDER BY 1`,
+     FROM "Order" WHERE "isTest" = false AND "paidAt" >= $1 AND "paidAt" <= $2 GROUP BY 1 ORDER BY 1`,
     period.from,
     period.to,
   );
@@ -105,7 +106,7 @@ export async function revenueSeries(period: Period) {
 export async function topProducts(period: Period, take = 10) {
   const rows = await db.orderItem.groupBy({
     by: ["productId", "productName"],
-    where: { order: { paidAt: { gte: period.from, lte: period.to } } },
+    where: { order: { isTest: false, paidAt: { gte: period.from, lte: period.to } } },
     _sum: { quantity: true, lineTotalCents: true },
     orderBy: { _sum: { lineTotalCents: "desc" } },
     take,

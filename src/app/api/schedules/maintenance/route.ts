@@ -1,6 +1,7 @@
 import { handleSchedule } from "@vercel/schedules";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { withLease } from "@/lib/lease";
 import { lowStockAlerts, operationalAlerts, publishScheduledPosts, reconcilePendingOrders, remindAbandonedCarts, syncTracking } from "@/modules/maintenance/service";
 import { syncCjTracking } from "@/modules/suppliers/cj-tracking";
 import { retentionPurge } from "@/modules/privacy/retention";
@@ -51,14 +52,19 @@ async function wakeDatabase(attempts = 4, delayMs = 5000): Promise<void> {
 
 export const POST = handleSchedule(async (meta) => {
   await wakeDatabase();
-  const results: Record<string, unknown> = {};
-  for (const [name, fn] of TASKS) {
-    try {
-      results[name] = await fn();
-    } catch (e) {
-      results[name] = { error: (e as Error).message };
-      logger.error({ err: e, task: name }, "Tâche de maintenance en échec");
+  // Bail de 6 min (> maxDuration 300 s) : jamais deux maintenances en parallèle.
+  const run = await withLease("maintenance", 6 * 60_000, async () => {
+    const results: Record<string, unknown> = {};
+    for (const [name, fn] of TASKS) {
+      try {
+        results[name] = await fn();
+      } catch (e) {
+        results[name] = { error: (e as Error).message };
+        logger.error({ err: e, task: name }, "Tâche de maintenance en échec");
+      }
     }
-  }
-  logger.info({ schedule: meta.name, executionId: meta.executionId, results }, "Maintenance planifiée");
+    return results;
+  });
+  if (run.skipped) logger.warn({ schedule: meta.name, executionId: meta.executionId }, "Maintenance déjà en cours : exécution ignorée");
+  else logger.info({ schedule: meta.name, executionId: meta.executionId, results: run.result }, "Maintenance planifiée");
 });

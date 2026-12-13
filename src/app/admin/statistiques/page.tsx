@@ -15,14 +15,14 @@ export default async function Stats({ searchParams }: { searchParams: Promise<{ 
   const period = resolvePeriod(sp.p, sp.from, sp.to);
   const [k, series, top, byCountry, abandoned] = await Promise.all([
     dashboardKpis(period), revenueSeries(period), topProducts(period, 15),
-    db.$queryRaw<{ country: string; orders: bigint; revenue: bigint }[]>`SELECT "shippingAddress"->>'country' AS country, COUNT(*)::bigint AS orders, COALESCE(SUM("totalCents"),0)::bigint AS revenue FROM "Order" WHERE "paidAt" BETWEEN ${period.from} AND ${period.to} GROUP BY 1 ORDER BY 3 DESC`,
-    db.order.count({ where: { status: { in: ["CANCELLED"] }, paymentStatus: { in: ["CANCELLED", "FAILED"] }, createdAt: { gte: period.from, lte: period.to } } }),
+    db.$queryRaw<{ country: string; orders: bigint; revenue: bigint }[]>`SELECT "shippingAddress"->>'country' AS country, COUNT(*)::bigint AS orders, COALESCE(SUM("totalCents"),0)::bigint AS revenue FROM "Order" WHERE "isTest" = false AND "paidAt" BETWEEN ${period.from} AND ${period.to} GROUP BY 1 ORDER BY 3 DESC`,
+    db.order.count({ where: { isTest: false, status: { in: ["CANCELLED"] }, paymentStatus: { in: ["CANCELLED", "FAILED"] }, createdAt: { gte: period.from, lte: period.to } } }),
   ]);
-  const created = await db.order.count({ where: { createdAt: { gte: period.from, lte: period.to } } });
-  const paid = await db.order.count({ where: { createdAt: { gte: period.from, lte: period.to }, status: { in: PAID_STATUSES.concat(["REFUNDED"]) } } });
+  const created = await db.order.count({ where: { isTest: false, createdAt: { gte: period.from, lte: period.to } } });
+  const paid = await db.order.count({ where: { isTest: false, createdAt: { gte: period.from, lte: period.to }, status: { in: PAID_STATUSES.concat(["REFUNDED"]) } } });
   return (
     <div className="space-y-6">
-      <AdminTitle title="Statistiques" description={`${period.label} · calculées depuis les commandes payées`} actions={<PeriodPicker base="/admin/statistiques" current={sp.p} from={sp.from} to={sp.to} />} />
+      <AdminTitle title="Statistiques" description={`${period.label} · calculées depuis les commandes payées, commandes de test exclues`} actions={<PeriodPicker base="/admin/statistiques" current={sp.p} from={sp.from} to={sp.to} />} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="CA net" value={formatEuros(k.revenueCents)} tone="orange" />
         <Stat label="Marge brute estimée" value={formatEuros(k.marginCents)} tone="green" />

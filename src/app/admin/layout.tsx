@@ -3,7 +3,7 @@ import Image from "next/image";
 import { requireStaff } from "@/modules/auth/session";
 import { ADMIN_NAV } from "@/components/admin/nav";
 import { db } from "@/lib/db";
-import { integrationStatus } from "@/lib/env";
+import { integrationReport } from "@/lib/env";
 import { SignOutButton } from "@/components/account/sign-out";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export const metadata = { title: { default: "Administration", template: "%s · A
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireStaff("dashboard:read");
   const unread = await db.notification.count({ where: { audience: "admin", readAt: null } });
-  const st = integrationStatus();
+  const integrations = integrationReport();
   return (
     <div className="min-h-dvh bg-surface lg:grid lg:grid-cols-[260px_1fr]">
       <aside className="border-b border-white/10 bg-night-950 text-white/75 lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-b-0">
@@ -24,8 +24,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="hidden lg:block"><Nav perms={user.permissions} /></div>
         <div className="space-y-1 border-t border-white/10 p-5 text-xs">
           <p className="mb-2 font-semibold uppercase tracking-wider text-white/40">Intégrations</p>
-          {([["Stripe", st.stripe], ["Resend", st.resend], ["Stockage R2", st.storage], ["Redis / worker", st.redis]] as const).map(([l, ok]) => (
-            <p key={l} className="flex items-center justify-between"><span>{l}</span><span className={ok ? "text-emerald-400" : "text-amber-400"}>{ok ? "configuré" : "non configuré"}</span></p>
+          {integrations.map((i) => (
+            <p key={i.label} className="flex items-center justify-between gap-2" title={i.detail}>
+              <span>{i.label}</span>
+              <span className={i.state === "ok" ? "text-emerald-400" : i.state === "optional" ? "text-white/50" : i.state === "warn" ? "text-amber-400" : "text-red-400"}>{i.text}</span>
+            </p>
           ))}
         </div>
       </aside>

@@ -1,4 +1,8 @@
-# Services locaux de développement uniquement (jamais en production).
+# Services locaux de développement uniquement (jamais en production : la boutique tourne sur
+# Vercel + Neon, les tâches de fond sur Vercel Schedules).
+# Nom de projet dédié : conteneurs, réseau et volumes préfixés « quickshipdeals- », séparés de
+# tout autre projet Docker du poste (JARVIS, DigiProgTech…).
+name: quickshipdeals
 services:
   postgres:
     image: postgres:16-alpine
@@ -6,10 +10,24 @@ services:
       POSTGRES_USER: qsd
       POSTGRES_PASSWORD: qsd
       POSTGRES_DB: qsd_dev
-    ports: ["5432:5432"]
+    # Écoute sur la machine locale seulement : la base de dev n'est pas exposée au réseau.
+    ports: ["127.0.0.1:5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qsd -d qsd_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  # Facultatif : uniquement pour tester le worker BullMQ (`npm run worker`).
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:6379:6379"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 volumes:
   pgdata:
