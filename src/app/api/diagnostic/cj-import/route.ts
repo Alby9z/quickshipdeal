@@ -1,4 +1,4 @@
-import { diagnosticAllowed } from "@/lib/diagnostic-auth";
+import { DIAGNOSTIC_KEY_SHA256, diagnosticAllowed } from "@/lib/diagnostic-auth";
 import { after, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { audit } from "@/modules/audit/service";
@@ -28,7 +28,7 @@ import { applyEditorialPosts } from "@/modules/blog/editorial";
 export const dynamic = "force-dynamic";
 export const maxDuration = 800;
 
-const KEY_SHA256 = "b82baf00db518c5fb2319d4f021f85232d8636dc8c437cca0dd8e6675e047ded";
+const KEY_SHA256 = DIAGNOSTIC_KEY_SHA256;
 const MARGIN_PERCENT_BPS = 15_000; // +150 % → prix de vente = coût × 2,5 (décision de l'exploitant)
 const USD_TO_EUR = 0.92; // taux fixé par l'exploitant le 01/12/2026
 

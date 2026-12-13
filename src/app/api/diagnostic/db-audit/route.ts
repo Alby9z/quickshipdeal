@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { diagnosticAllowed } from "@/lib/diagnostic-auth";
+import { DIAGNOSTIC_KEY_SHA256, diagnosticAllowed } from "@/lib/diagnostic-auth";
 import { PrismaClient } from "@prisma/client";
 import { db, withConnectTimeout } from "@/lib/db";
 import { auditDatabaseUrl, databaseName, neonEndpoint, PRODUCTION_DATABASE_NAME, productionEndpoints, resolveDatabaseUrls } from "@/lib/db-url";
@@ -19,7 +19,7 @@ const auditDb = auditUrl ? new PrismaClient({ datasourceUrl: withConnectTimeout(
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-const KEY_SHA256 = "76c28534ecdee28f1b3244d07711f2df732eabd5f7f294c0b254ce783a96f9e5";
+const KEY_SHA256 = DIAGNOSTIC_KEY_SHA256;
 
 
 type Row = Record<string, unknown>;
