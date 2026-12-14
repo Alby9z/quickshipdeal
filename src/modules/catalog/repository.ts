@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { featuredPromotionIds } from "@/modules/promotions/service";
 import { effectivePrice, isPromotionLive, promoInputs, type EffectivePrice } from "@/modules/pricing/pricing";
 import { bestsellerRanking } from "./bestsellers";
+import { universeVisual } from "./universe-visuals";
 
 const now = () => new Date();
 
@@ -248,7 +249,20 @@ export async function homeSections() {
     .map(({ children, ...c }) => ({ ...c, _count: { primaryProducts: c._count.primaryProducts + children.reduce((n, x) => n + x._count.primaryProducts, 0) } }))
     .filter((c) => c._count.primaryProducts > 0)
     .slice(0, 8);
-  return { latest: latest.map(toCard), popular, onSale, categories: universes, count };
+  // Photo de chaque carte : produit choisi à la main (s'il est toujours publié), sinon image de la catégorie.
+  const picks = universes.map((c) => universeVisual(c.slug).productSlug).filter((x): x is string => Boolean(x));
+  const covers = picks.length
+    ? await db.product.findMany({
+        where: { ...publicProductWhere(), slug: { in: picks } },
+        select: { slug: true, images: { orderBy: { position: "asc" }, take: 1, select: { url: true } } },
+      })
+    : [];
+  const coverBySlug = new Map(covers.map((p) => [p.slug, p.images[0]?.url ?? null]));
+  const withCovers = universes.map((c) => {
+    const pick = universeVisual(c.slug).productSlug;
+    return { ...c, coverUrl: (pick && coverBySlug.get(pick)) || c.imageUrl || null };
+  });
+  return { latest: latest.map(toCard), popular, onSale, categories: withCovers, count };
 }
 
 /**

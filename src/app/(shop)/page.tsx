@@ -6,7 +6,6 @@ import Image from "next/image";
 import {
   ArrowRight,
   PackageSearch,
-  Layers,
 } from "lucide-react";
 
 import { siteUrl } from "@/lib/env";
@@ -14,6 +13,7 @@ import { homeSections } from "@/modules/catalog/repository";
 import { ProductGrid } from "@/components/shop/product-card";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/shop/motion";
+import { UniverseCard } from "@/components/shop/universe-card";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
 import { PromoShowcase } from "@/components/shop/promo-showcase";
 import { EmptyState } from "@/components/ui/misc";
@@ -294,25 +294,15 @@ export default async function HomePage() {
 
       {s.categories.length > 0 && (
         <Section eyebrow="Explorer" title="Catégories" href="/categories">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {s.categories.map((c) => (
-              <Link
+              <UniverseCard
                 key={c.id}
-                href={`/categorie/${c.slug}`}
-                className="group relative overflow-hidden rounded-2xl border border-line bg-gradient-to-br from-white to-surface p-5 transition hover:-translate-y-0.5 hover:shadow-lift"
-              >
-                <Layers
-                  className="mb-6 size-6 text-electric-500"
-                  aria-hidden
-                />
-                <p className="font-bold text-night-900 group-hover:text-electric-500">
-                  {c.name}
-                </p>
-                <p className="text-xs text-muted">
-                  {c._count.primaryProducts} produit
-                  {c._count.primaryProducts > 1 ? "s" : ""}
-                </p>
-              </Link>
+                slug={c.slug}
+                name={c.name}
+                count={c._count.primaryProducts}
+                coverUrl={c.coverUrl}
+              />
             ))}
           </div>
         </Section>
