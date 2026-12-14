@@ -49,7 +49,7 @@ export function UniverseCard({
       href={`/categorie/${slug}`}
       className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-card transition hover:-translate-y-0.5 hover:shadow-lift"
     >
-      <div className={`relative aspect-[4/3] overflow-hidden bg-gradient-to-br ${v.fallback}`}>
+      <div className={`relative aspect-[4/3] overflow-hidden lg:aspect-[16/10] bg-gradient-to-br ${v.fallback}`}>
         {coverUrl ? (
           <Image
             src={coverUrl}
