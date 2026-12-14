@@ -58,10 +58,10 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
         <div className="flex items-center gap-1.5 pt-1">
           {product.hasVariants ? (
             <Link href={`/produit/${product.slug}`} aria-disabled={!purchasable} className="inline-flex h-8 min-w-0 flex-1 items-center whitespace-nowrap justify-center rounded-lg bg-night-900 px-2 text-xs font-semibold text-white hover:bg-electric-500">
-              {purchasable ? <>Choisir<span className="sr-only">&nbsp;une option</span></> : "Indisponible"}
+              {purchasable ? <>Choisir<span className="sr-only"> une option</span></> : "Indisponible"}
             </Link>
           ) : (
-            <AddToCartButton productId={product.id} disabled={!purchasable} size="sm" className="min-w-0 flex-1" buttonClassName="h-8 gap-1.5 rounded-lg px-2 text-xs [&_svg]:size-3.5" label={<>Ajouter<span className="sr-only">&nbsp;au panier</span></>} />
+            <AddToCartButton productId={product.id} disabled={!purchasable} size="sm" className="min-w-0 flex-1" buttonClassName="h-8 gap-1.5 rounded-lg px-2 text-xs [&_svg]:size-3.5" label={<>Ajouter<span className="sr-only"> au panier</span></>} />
           )}
           <Link href={`/produit/${product.slug}`} aria-label="Voir le produit" title="Voir le produit" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-line text-night-900 hover:bg-surface">
             <Eye className="size-4" aria-hidden />
