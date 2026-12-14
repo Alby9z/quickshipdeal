@@ -208,7 +208,7 @@ export async function recheckCjProduct(productId: string): Promise<MarginCheck> 
     where: { id: productId },
     select: {
       id: true, name: true, priceCents: true, supplierReference: true,
-      variants: { select: { id: true, priceCents: true, availability: true } },
+      variants: { select: { id: true, priceCents: true, availability: true, isActive: true } },
       supplierProducts: { select: { externalId: true, variantId: true } },
     },
   });
@@ -233,6 +233,8 @@ export async function recheckCjProduct(productId: string): Promise<MarginCheck> 
       const vId = variantByVid.get(cj.vid) ?? null;
       const v = vId ? shopVariant.get(vId) : null;
       if (p.variants.length > 0 && !v) return null; // variante CJ non proposée en boutique
+      // Variante désactivée : non vendable en boutique (panier et fiche ne la proposent pas), donc hors contrôle de marge.
+      if (v && !v.isActive) return null;
       if (v && (v.availability === "DISCONTINUED" || v.availability === "OUT_OF_STOCK")) return null;
       if ((cj.inventory ?? 0) <= 0) return null;
       const cost = usdToEurCents(cj.priceUsdCents ?? detail.priceUsdCents ?? 0, usdToEurRate);
