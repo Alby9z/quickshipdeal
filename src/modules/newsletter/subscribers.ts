@@ -50,10 +50,12 @@ export async function confirmSubscription(token: string, now = new Date()) {
   return { ok: true as const, subscriber: updated };
 }
 
-export async function unsubscribe(token: string, now = new Date()) {
+/** Désinscription par jeton. campaignId (lien ?c= de l'e-mail) attribue la désinscription à la campagne (statistiques). */
+export async function unsubscribe(token: string, now = new Date(), campaignId?: string | null) {
   const sub = await db.newsletterSubscriber.findFirst({ where: { OR: [{ unsubscribeToken: token }, { confirmToken: token }] } });
   if (!sub) return false;
   if (sub.status !== "unsubscribed") await db.newsletterSubscriber.update({ where: { id: sub.id }, data: { status: "unsubscribed", unsubscribedAt: now } });
+  if (campaignId) await db.newsletterDelivery.updateMany({ where: { campaignId, email: sub.email, unsubscribedAt: null }, data: { unsubscribedAt: now } });
   return true;
 }
 

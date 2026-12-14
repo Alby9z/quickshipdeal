@@ -37,7 +37,7 @@ describe("newsletter : envoi", () => {
     expect(res).toEqual({ recipients: 2, delivered: 2 });
     for (const [msg] of deliver.mock.calls) {
       expect(msg.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
-      expect(msg.headers?.["List-Unsubscribe"]).toBe(`<${siteUrl()}/api/newsletter/unsubscribe?t=${encodeURIComponent(`tok-${msg.to}`)}>`);
+      expect(msg.headers?.["List-Unsubscribe"]).toBe(`<${siteUrl()}/api/newsletter/unsubscribe?t=${encodeURIComponent(`tok-${msg.to}`)}&c=${campaign.id}>`);
     }
   });
 
