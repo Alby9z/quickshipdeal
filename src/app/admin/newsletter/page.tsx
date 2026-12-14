@@ -9,7 +9,8 @@ import { Input, Select } from "@/components/ui/form";
 import { formatDate } from "@/lib/utils";
 import { subscriberStats, parsePreferences, TOPICS } from "@/modules/newsletter/subscribers";
 import { sendingStatus } from "@/modules/newsletter/campaigns";
-import { adminDeleteSubscriberAction, adminUnsubscribeAction, newsletterSendingAction } from "@/actions/admin-newsletter";
+import { adminDeleteSubscriberAction, adminUnsubscribeAction, newsletterAutoDraftAction, newsletterSendingAction } from "@/actions/admin-newsletter";
+import { NEWSLETTER_TEMPLATES } from "@/modules/newsletter/templates";
 import { getSetting } from "@/modules/settings/service";
 
 export const metadata = { title: "Newsletter" };
@@ -91,6 +92,18 @@ export default async function NewsletterAdmin({ searchParams }: { searchParams: 
               <Input name="confirm" placeholder="Tapez ACTIVER" className="w-40" autoComplete="off" aria-label="Confirmation" />
             </AdminForm>
           )}
+        </Panel>
+      )}
+      {hasPermission(user, "settings:write") && (
+        <Panel title="Préparation automatique des newsletters périodiques" className="mt-6">
+          <p className="mb-3 text-sm text-muted">Crée seulement un <strong>brouillon</strong> à partir du catalogue réel (nouveautés, promotions ou sélection), au jour et à l&apos;heure choisis (heure de Paris). Aucun brouillon si aucun produit ne correspond. Rien n&apos;est approuvé ni envoyé automatiquement : vous relisez, vous vous envoyez un test, puis vous approuvez.</p>
+          <AdminForm action={newsletterAutoDraftAction} submit="Enregistrer" inline>
+            <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={nlSettings.autoDraft.enabled} className="accent-orange-500" /> Activer</label>
+            <Select name="frequency" defaultValue={nlSettings.autoDraft.frequency} aria-label="Fréquence"><option value="hebdomadaire">Chaque semaine</option><option value="mensuelle">Chaque mois (1re semaine)</option></Select>
+            <Select name="weekday" defaultValue={String(nlSettings.autoDraft.weekday)} aria-label="Jour">{["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"].map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</Select>
+            <Select name="hour" defaultValue={String(nlSettings.autoDraft.hour)} aria-label="Heure">{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h} h</option>)}</Select>
+            <Select name="template" defaultValue={nlSettings.autoDraft.template} aria-label="Modèle">{Object.entries(NEWSLETTER_TEMPLATES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}</Select>
+          </AdminForm>
         </Panel>
       )}
       <Panel title="Où les visiteurs s'inscrivent" className="mt-6"><p className="text-sm text-muted">Pied de page (toutes les pages), page d&apos;accueil, bas de la boutique et page /newsletter (informations RGPD). Chaque inscription garde la date, l&apos;origine, l&apos;adresse IP et le libellé de consentement accepté.</p></Panel>

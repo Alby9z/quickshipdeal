@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Alert } from "@/components/ui/misc";
+import { TEST_TOKEN } from "@/modules/newsletter/campaigns";
 import { TokenActionForm } from "@/components/shop/token-action-form";
 import { unsubscribeNewsletterAction } from "@/actions/public";
 import { findByPreferenceToken } from "@/modules/newsletter/subscribers";
@@ -13,7 +14,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const sub = t ? await findByPreferenceToken(t) : null;
   return (
     <div className="container-page mt-16 max-w-xl">
-      {!sub || !t ? (
+      {t === TEST_TOKEN ? (
+        <Alert tone="info" title="Lien d'exemple (e-mail de test)">Dans un envoi réel, ce lien est personnel à chaque abonné et le désinscrit en un clic. Pour tester le parcours complet, inscrivez et confirmez votre propre adresse, puis envoyez-vous un nouveau test.</Alert>
+      ) : !sub || !t ? (
         <Alert tone="error" title="Lien invalide">Ce lien de désinscription n&apos;est pas reconnu.</Alert>
       ) : sub.status === "unsubscribed" ? (
         <Alert tone="success" title="Vous êtes désinscrit(e)">Vous ne recevez plus la newsletter.</Alert>

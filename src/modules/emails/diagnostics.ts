@@ -86,6 +86,7 @@ function samples(): Partial<{ [K in EmailType]: EmailPayloads[K] }> {
     contact_received: { name: "Client test", subject: "Question d'exemple", ticketNumber: "T-TEST-1" },
     support_reply: { ticketNumber: "T-TEST-1", subject: "Question d'exemple", message: "Bonjour,\nCeci est un exemple de réponse du support.", url: `${s}/compte/support` },
     newsletter_confirm: { url: `${s}/newsletter` },
+    newsletter_welcome: { preferencesUrl: `${s}/newsletter`, unsubscribeUrl: `${s}/newsletter` },
     refund_confirmed: { orderNumber: "TEST-0001", amountCents: 2445 },
     return_received: { returnNumber: "R-TEST-1", orderNumber: "TEST-0001" },
     return_update: { returnNumber: "R-TEST-1", orderNumber: "TEST-0001", status: "Acceptée", message: "Exemple de message de l'équipe.", url: `${s}/compte/retours` },

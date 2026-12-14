@@ -122,15 +122,20 @@ function categoryChips(categories: { name: string; slug: string }[], link: (path
   return `<tr><td class="px" style="padding:14px 32px 0">${chips.join("")}</td></tr>`;
 }
 
-function shippingText(s: ShippingOffer) {
+/** Livraison générale. Si un code « livraison offerte » plus avantageux est mis en avant, on précise « sans code ». */
+function shippingText(s: ShippingOffer, offers: OfferLine[] = []) {
   if (!s) return null;
-  if (s.freeAboveCents != null) return { title: `Livraison offerte dès ${formatEuros(s.freeAboveCents)} d'achat`, detail: `Livraison en France : ${formatEuros(s.priceCents)} en dessous de ce montant.` };
+  const codeBetter = s.freeAboveCents != null && offers.some((o) => o.kind === "coupon" && o.type === "FREE_SHIPPING" && (o.minSubtotalCents ?? 0) < s.freeAboveCents!);
+  if (s.freeAboveCents != null) return { title: `${codeBetter ? "Sans code : l" : "L"}ivraison offerte dès ${formatEuros(s.freeAboveCents)} d'achat`, detail: `Livraison en France : ${formatEuros(s.priceCents)} en dessous de ce montant.` };
   return { title: `Livraison en France : ${formatEuros(s.priceCents)}`, detail: "Frais de livraison affichés au panier avant paiement." };
 }
 
+const COUPON_TERMS = "Un code par commande, valable une fois par client. Il peut ne pas s'appliquer aux articles déjà proposés à leur prix le plus juste : le panier l'indique avant paiement.";
+
 function offersBlock(offers: OfferLine[], shipping: ShippingOffer, link: (path: string) => string) {
-  const ship = shippingText(shipping);
+  const ship = shippingText(shipping, offers);
   const cards = offers.map((o) => `<tr><td style="padding:0 0 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${C.orangeSoft};border-radius:12px;border-left:4px solid ${C.orange}"><tr><td style="padding:16px 18px;font-family:${FONT}"><p style="margin:0 0 4px;font-size:16px;font-weight:800;color:${C.night}">${esc(o.title)}</p><p style="margin:0;font-size:14px;line-height:1.5;color:${C.text}">${esc(o.detail)}</p>${o.code ? `<p style="margin:12px 0 0"><span style="display:inline-block;padding:8px 14px;border:2px dashed ${C.orange};border-radius:8px;background:${C.white};font-family:'Courier New',Courier,monospace;font-size:16px;font-weight:700;letter-spacing:2px;color:${C.night}">${esc(o.code)}</span></p>` : `<p style="margin:10px 0 0"><a href="${esc(link(o.href))}" target="_blank" style="font-size:14px;font-weight:700;color:${C.electric};text-decoration:none">Voir les produits concernés&nbsp;→</a></p>`}</td></tr></table></td></tr>`);
+  if (offers.some((o) => o.code)) cards.push(`<tr><td style="padding:0 0 12px;font-family:${FONT};font-size:12px;line-height:1.5;color:${C.muted}">${esc(COUPON_TERMS)}</td></tr>`);
   if (ship) cards.push(`<tr><td style="padding:0 0 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${C.electricSoft};border-radius:12px;border-left:4px solid ${C.electric}"><tr><td style="padding:16px 18px;font-family:${FONT}"><p style="margin:0 0 4px;font-size:16px;font-weight:800;color:${C.night}">${esc(ship.title)}</p><p style="margin:0;font-size:14px;line-height:1.5;color:${C.text}">${esc(ship.detail)}</p></td></tr></table></td></tr>`);
   return `<tr><td class="px" style="padding:14px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${cards.join("")}</table></td></tr>`;
 }
@@ -152,7 +157,7 @@ export function renderCampaignEmail(c: CampaignContent, products: ProductCardDat
   const categories = blocks.categories ?? [];
   const offers = blocks.offers ?? [];
   const shipping = blocks.shipping ?? null;
-  const ship = shippingText(shipping);
+  const ship = shippingText(shipping, offers);
   const logo = `${ctx.siteUrl}/logo.png`;
 
   const sections: Record<SectionKey, string> = {
@@ -254,14 +259,14 @@ function renderText(
   const b = ctx.business;
   const price = (p: ProductCardData) => `${formatEuros(p.price.unitCents)}${p.price.compareAtCents ? ` (au lieu de ${formatEuros(p.price.compareAtCents)}${p.price.discountPercent ? `, −${p.price.discountPercent} %` : ""})` : ""}`;
   const item = (p: ProductCardData) => `- ${p.name} : ${price(p)}\n  ${x.link(`/produit/${p.slug}`)}`;
-  const ship = shippingText(x.shipping ?? null);
+  const ship = shippingText(x.shipping ?? null, x.offers ?? []);
   const parts: Record<SectionKey, string> = {
     products: products.length ? `${x.productsTitle.toUpperCase()}\n\n${products.map(item).join("\n\n")}` : "",
     selection:
       (x.selection?.length || x.categories?.length)
         ? `${x.selectionTitle.toUpperCase()}\n\n${(x.categories ?? []).map((cat) => `- ${cat.name} : ${x.link(`/categorie/${cat.slug}`)}`).join("\n")}${x.categories?.length && x.selection?.length ? "\n\n" : ""}${(x.selection ?? []).map(item).join("\n\n")}`
         : "",
-    offers: (x.offers?.length || ship) ? `OFFRES ET AVANTAGES\n\n${[...(x.offers ?? []).map((o) => `- ${o.title} : ${o.detail}${o.code ? ` (code ${o.code})` : ""}`), ...(ship ? [`- ${ship.title}. ${ship.detail}`] : [])].join("\n")}` : "",
+    offers: (x.offers?.length || ship) ? `OFFRES ET AVANTAGES\n\n${[...(x.offers ?? []).map((o) => `- ${o.title} : ${o.detail}${o.code ? ` (code ${o.code})` : ""}`), ...((x.offers ?? []).some((o) => o.code) ? [COUPON_TERMS] : []), ...(ship ? [`- ${ship.title}. ${ship.detail}`] : [])].join("\n")}` : "",
   };
   const legal = [b.legalName || b.tradeName, b.registeredAddress || b.contactAddress, b.siret ? `SIRET ${b.siret}` : null, b.vatNumber ? `TVA ${b.vatNumber}` : null].filter(Boolean).join(" · ");
   return [

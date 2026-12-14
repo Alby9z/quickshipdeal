@@ -82,6 +82,7 @@ export type EmailPayloads = {
   return_approved: { returnNumber: string; orderNumber: string; instructions?: string | null };
   support_reply: { ticketNumber: string; subject: string; message: string; url: string };
   newsletter_confirm: { url: string };
+  newsletter_welcome: { preferencesUrl: string; unsubscribeUrl: string };
   abandoned_cart: { cartUrl: string; unsubscribeUrl: string };
   admin_alert: { title: string; body: string; url?: string };
   contact_received: { name: string; subject: string; ticketNumber: string };
@@ -110,6 +111,7 @@ export const EMAIL_TYPE_LABELS: Record<EmailType, string> = {
   return_approved: "Confirmation de retour",
   support_reply: "Réponse du support",
   newsletter_confirm: "Newsletter (double opt-in)",
+  newsletter_welcome: "Newsletter : inscription confirmée",
   abandoned_cart: "Panier abandonné",
   admin_alert: "Alerte administrateur",
   contact_received: "Accusé de réception contact",
@@ -216,7 +218,25 @@ export function renderEmail<T extends EmailType>(type: T, data: EmailPayloads[T]
     }
     case "newsletter_confirm": {
       const x = d as EmailPayloads["newsletter_confirm"];
-      return L("Confirmez votre inscription à la newsletter", p("Cliquez sur le bouton pour confirmer votre inscription. Sans confirmation, vous ne recevrez aucun e-mail."), { label: "Je confirme", url: x.url }, "Vous pourrez vous désinscrire à tout moment via le lien présent dans chaque e-mail.");
+      return L(
+        "Confirmez votre inscription à la newsletter",
+        p("Bonjour,") +
+          p("Vous avez demandé à recevoir la newsletter QuickShipDeals : nouveautés, offres du moment et sélections de produits. Pour finaliser votre inscription, confirmez votre adresse en cliquant sur le bouton ci-dessous.") +
+          p("<strong>Sans confirmation, vous ne recevrez aucun e-mail.</strong> Ce lien est valable 48 heures."),
+        { label: "Je confirme mon inscription", url: x.url },
+        "Vous n'êtes pas à l'origine de cette demande ? Ignorez simplement ce message : votre adresse ne sera pas inscrite. Vous pourrez vous désinscrire à tout moment via le lien présent dans chaque e-mail.",
+      );
+    }
+    case "newsletter_welcome": {
+      const x = d as EmailPayloads["newsletter_welcome"];
+      return L(
+        "Votre inscription à la newsletter est confirmée",
+        p("Bonjour,") +
+          p("Merci ! Votre inscription à la newsletter QuickShipDeals est confirmée. Vous recevrez nos nouveautés, nos offres réellement en cours et nos sélections, au maximum une fois par semaine.") +
+          p(`Vous pouvez à tout moment <a href="${esc(x.preferencesUrl)}" style="color:${C.electric}">choisir vos thèmes et votre fréquence</a>.`),
+        { label: "Découvrir les nouveautés", url: `${ctx.siteUrl}/nouveautes` },
+        `<a href="${esc(x.unsubscribeUrl)}" style="color:${C.muted}">Se désinscrire</a>`,
+      );
     }
     case "abandoned_cart": {
       const x = d as EmailPayloads["abandoned_cart"];
