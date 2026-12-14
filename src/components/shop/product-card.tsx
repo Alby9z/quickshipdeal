@@ -24,7 +24,7 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
     <article className="group relative flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card transition duration-300 hover:-translate-y-0.5 hover:shadow-lift">
       <Link href={`/produit/${product.slug}`} className="relative block aspect-square overflow-hidden bg-surface" aria-label={product.name}>
         {product.image ? (
-          <Image src={product.image.url} unoptimized={!isAllowedImageUrl(product.image.url)} alt={product.image.alt} fill sizes="(min-width:1280px) 20vw, (min-width:1024px) 25vw, (min-width:768px) 33vw, 50vw" className="object-cover transition duration-500 group-hover:scale-105" priority={priority} />
+          <Image src={product.image.url} unoptimized={!isAllowedImageUrl(product.image.url)} alt={product.image.alt} fill sizes="(min-width:1280px) 17vw, (min-width:1024px) 20vw, (min-width:768px) 25vw, 50vw" className="object-cover transition duration-500 group-hover:scale-105" priority={priority} />
         ) : (
           <div className="grid size-full place-items-center text-muted"><ImageOff aria-hidden /></div>
         )}
@@ -72,10 +72,10 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
   );
 }
 
-/** wide : pleine largeur (5 colonnes sur grand écran). narrow : à côté d'une colonne de filtres. */
+/** wide : pleine largeur (6 colonnes sur grand écran). narrow : à côté d'une colonne de filtres. */
 export function ProductGrid({ products, itemClassName, layout = "wide" }: { products: ProductCardData[]; itemClassName?: string; layout?: "wide" | "narrow" }) {
   return (
-    <div className={layout === "wide" ? "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" : "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"}>
+    <div className={layout === "wide" ? "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6" : "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"}>
       {products.map((p, i) => (itemClassName ? <div key={p.id} className={itemClassName}><ProductCard product={p} priority={i < 4} /></div> : <ProductCard key={p.id} product={p} priority={i < 4} />))}
     </div>
   );
