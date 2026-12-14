@@ -77,7 +77,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
         <section className="container-page mt-12" aria-labelledby="produits-article">
           <h2 id="produits-article" className="text-2xl font-extrabold">Les produits cités dans cet article</h2>
           <p className="mt-1 text-sm text-muted">Prix et disponibilités à jour.</p>
-          <div className="mt-5 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">{products.map((pr) => <ProductCard key={pr.id} product={pr} />)}</div>
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{products.map((pr) => <ProductCard key={pr.id} product={pr} />)}</div>
         </section>
       )}
       <div className="container-page mt-12 max-w-5xl">
