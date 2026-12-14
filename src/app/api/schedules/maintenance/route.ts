@@ -6,6 +6,7 @@ import { lowStockAlerts, operationalAlerts, publishScheduledPosts, reconcilePend
 import { syncCjTracking } from "@/modules/suppliers/cj-tracking";
 import { retentionPurge } from "@/modules/privacy/retention";
 import { retryPendingEmails } from "@/modules/emails/service";
+import { dispatchDueCampaigns } from "@/modules/newsletter/campaigns";
 
 /**
  * Maintenance planifiée (toutes les 15 min) — remplace le worker Redis, absent en production :
@@ -30,6 +31,8 @@ const TASKS: [string, () => Promise<unknown>][] = [
   // Purge RGPD : simple comptage tant qu'elle n'est pas activée dans les paramètres.
   ["retentionPurge", () => retentionPurge()],
   ["retryPendingEmails", () => retryPendingEmails()],
+  // Campagnes newsletter programmées ET approuvées : ne fait rien tant que l'envoi n'est pas activé (verrou inchangé).
+  ["dispatchDueCampaigns", () => dispatchDueCampaigns()],
 ];
 
 /**

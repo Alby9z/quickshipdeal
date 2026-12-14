@@ -1,12 +1,15 @@
 "use server";
 
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { adminAction, str, optStr } from "@/lib/admin-action";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { audit } from "@/modules/audit/service";
 import { parseParisLocal } from "@/lib/paris-time";
 import { CAMPAIGN_KINDS, type CampaignKind } from "@/modules/newsletter/selection";
-import { approveCampaign, cancelCampaign, createCampaign, refreshCampaignSelection, scheduleCampaign, sendCampaign, updateCampaign } from "@/modules/newsletter/campaigns";
+import { addCampaignProducts, approveCampaign, cancelCampaign, createCampaign, duplicateCampaign, refreshCampaignSelection, scheduleCampaign, sendCampaign, sendTestEmail, updateCampaign, type CampaignUpdate } from "@/modules/newsletter/campaigns";
+import { NEWSLETTER_TEMPLATES, type TemplateKey } from "@/modules/newsletter/templates";
 
 const P = (id?: string) => ["/admin/newsletter", "/admin/newsletter/campagnes", ...(id ? [`/admin/newsletter/campagnes/${id}`] : [])];
 
@@ -26,16 +29,64 @@ export const adminDeleteSubscriberAction = adminAction("customer:write", async (
 });
 
 export const createCampaignAction = adminAction("promotion:write", async (user, f) => {
-  const kind = str(f, "kind") as CampaignKind;
+  const template = (str(f, "template") || "nouveautes") as TemplateKey;
+  if (!(template in NEWSLETTER_TEMPLATES)) throw new AppError("Modèle inconnu");
+  const kind = (str(f, "kind") || NEWSLETTER_TEMPLATES[template].kind) as CampaignKind;
   if (!(kind in CAMPAIGN_KINDS)) throw new AppError("Type de campagne invalide");
-  const r = await createCampaign({ title: str(f, "title"), subject: str(f, "subject"), preheader: optStr(f, "preheader"), intro: optStr(f, "intro"), kind, sinceDays: Math.min(90, Math.max(1, Number(str(f, "sinceDays")) || 14)), categorySlugs: f.getAll("categorySlugs").map(String).filter(Boolean) }, user.id);
-  return { message: `Campagne créée (brouillon) avec ${r.products.length} produit(s). Aucun e-mail envoyé.`, revalidate: P(r.campaign.id) };
+  const r = await createCampaign({ title: str(f, "title"), subject: str(f, "subject") || NEWSLETTER_TEMPLATES[template].subject, preheader: optStr(f, "preheader"), intro: optStr(f, "intro"), kind, template, sinceDays: Math.min(90, Math.max(1, Number(str(f, "sinceDays")) || 14)), categorySlugs: f.getAll("categorySlugs").map(String).filter(Boolean) }, user.id);
+  revalidatePath("/admin/newsletter/campagnes");
+  redirect(`/admin/newsletter/campagnes/${r.campaign.id}?cree=1`);
 });
 
+const TEXT_FIELDS = ["title", "subject", "preheader", "heroTitle", "heroText", "heroCtaLabel", "productsTitle", "selectionTitle", "closingTitle", "closingText", "template"] as const;
+const MAX: Record<string, number> = { title: 120, subject: 120, preheader: 140, heroTitle: 120, heroText: 800, heroCtaLabel: 40, productsTitle: 80, selectionTitle: 80, closingTitle: 120, closingText: 500, template: 20 };
+
+/**
+ * Enregistrement d'une partie de la campagne (« section » : contenu, bannière, produits, sélection, offres).
+ * Chaque formulaire n'envoie que ses champs : les autres parties restent inchangées.
+ */
 export const updateCampaignAction = adminAction("promotion:write", async (user, f) => {
   const id = str(f, "id");
-  await updateCampaign(id, { subject: str(f, "subject"), preheader: optStr(f, "preheader"), intro: optStr(f, "intro"), productIds: f.getAll("productIds").map(String) }, user.id);
-  return { message: "Campagne mise à jour (à approuver de nouveau)", revalidate: P(id) };
+  const section = str(f, "section") || "legacy";
+  const data: CampaignUpdate = {};
+  if (section === "content") {
+    for (const k of TEXT_FIELDS) if (f.has(k)) (data as Record<string, string | null>)[k] = (k === "subject" || k === "title" || k === "template" ? str(f, k) : optStr(f, k))?.slice(0, MAX[k]) ?? null;
+  } else if (section === "banner") {
+    const mode = str(f, "bannerMode");
+    data.heroImage = mode === "brand" ? `brand:${str(f, "brandBanner")}` : mode === "product" ? `product:${str(f, "bannerProduct")}` : mode === "url" ? `url:${str(f, "bannerUrl")}` : "none";
+  } else if (section === "products") {
+    data.productIds = f.getAll("productIds").map(String);
+  } else if (section === "selection") {
+    data.selectionProductIds = f.getAll("selectionProductIds").map(String);
+    data.selectionCategorySlugs = f.getAll("selectionCategorySlugs").map(String);
+  } else if (section === "offers") {
+    data.promotionIds = f.getAll("promotionIds").map(String);
+    data.couponIds = f.getAll("couponIds").map(String);
+  } else {
+    Object.assign(data, { subject: str(f, "subject"), preheader: optStr(f, "preheader"), intro: optStr(f, "intro"), productIds: f.getAll("productIds").map(String) });
+  }
+  await updateCampaign(id, data, user.id);
+  return { message: "Enregistré (brouillon : à approuver de nouveau avant envoi)", revalidate: P(id) };
+});
+
+export const addCampaignProductsAction = adminAction("promotion:write", async (user, f) => {
+  const id = str(f, "id");
+  const target = str(f, "target") === "selection" ? "selection" : "products";
+  const n = await addCampaignProducts(id, target, f.getAll("add").map(String), user.id);
+  return { message: `${n} produit(s) ajouté(s) au bloc « ${target === "selection" ? "Sélection du moment" : "Nouveautés et arrivages"} »`, revalidate: P(id) };
+});
+
+export const sendTestCampaignAction = adminAction("promotion:write", async (user, f) => {
+  const id = str(f, "id");
+  const to = str(f, "to") || user.email;
+  await sendTestEmail(id, to, { id: user.id, email: user.email });
+  return { message: `E-mail de test envoyé à ${to} (objet préfixé [TEST]). Aucun abonné n'a reçu cet e-mail.`, revalidate: P(id) };
+});
+
+export const duplicateCampaignAction = adminAction("promotion:write", async (user, f) => {
+  const copy = await duplicateCampaign(str(f, "id"), user.id);
+  revalidatePath("/admin/newsletter/campagnes");
+  redirect(`/admin/newsletter/campagnes/${copy.id}?cree=1`);
 });
 
 export const refreshCampaignAction = adminAction("promotion:write", async (user, f) => {

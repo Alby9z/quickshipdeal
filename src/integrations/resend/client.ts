@@ -23,13 +23,13 @@ export function recipientAllowed(to: string, allowlist: string | undefined, verc
     .some((pattern) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^@,\\s]*")}$`).test(address));
 }
 
-export async function deliverViaResend(msg: { to: string; subject: string; html: string; idempotencyKey: string; headers?: Record<string, string> }) {
+export async function deliverViaResend(msg: { to: string; subject: string; html: string; text?: string; idempotencyKey: string; headers?: Record<string, string> }) {
   const c = resendClient();
   const from = env().EMAIL_FROM;
   if (!c || !from) return { status: "not_configured" as const };
   if (!recipientAllowed(msg.to, env().EMAIL_TEST_ALLOWLIST)) return { status: "blocked" as const, error: "Préproduction : destinataire hors liste de test (EMAIL_TEST_ALLOWLIST)" };
   const { data, error } = await c.emails.send(
-    { from, to: msg.to, subject: msg.subject, html: msg.html, replyTo: env().EMAIL_REPLY_TO, ...(msg.headers ? { headers: msg.headers } : {}) },
+    { from, to: msg.to, subject: msg.subject, html: msg.html, ...(msg.text ? { text: msg.text } : {}), replyTo: env().EMAIL_REPLY_TO, ...(msg.headers ? { headers: msg.headers } : {}) },
     { idempotencyKey: msg.idempotencyKey.slice(0, 256) },
   );
   if (error) return { status: "error" as const, error: `${error.name}: ${error.message}` };

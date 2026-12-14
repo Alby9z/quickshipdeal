@@ -36,6 +36,15 @@ const TRANSITIONS: Record<string, { to: EmailStatus; from: EmailStatus[] }> = {
   "email.failed": { to: "FAILED", from: ["QUEUED", "SENT"] },
 };
 
+/** Statistiques newsletter : premier horodatage de chaque événement, par destinataire de campagne. */
+const NEWSLETTER_FIELDS = {
+  "email.delivered": "deliveredAt",
+  "email.opened": "openedAt",
+  "email.clicked": "clickedAt",
+  "email.bounced": "bouncedAt",
+  "email.complained": "complainedAt",
+} as const;
+
 function recipients(to: string[] | string | undefined) {
   return (Array.isArray(to) ? to : to ? [to] : []).filter((x): x is string => typeof x === "string" && x.includes("@"));
 }
@@ -86,6 +95,8 @@ export async function POST(req: Request) {
       const id = evt.data?.email_id;
       const t = TRANSITIONS[type];
       if (id && t) await tx.emailLog.updateMany({ where: { resendId: id, status: { in: t.from } }, data: { status: t.to } });
+      const nf = NEWSLETTER_FIELDS[type as keyof typeof NEWSLETTER_FIELDS];
+      if (id && nf) await tx.newsletterDelivery.updateMany({ where: { resendId: id, [nf]: null }, data: { [nf]: new Date() } });
       // Dans la même transaction : si la désinscription échoue, l'événement n'est pas marqué traité et Resend réessaie.
       const reason = suppressionReason(evt);
       if (reason) for (const address of recipients(evt.data?.to)) await suppressMarketing(address, reason, tx);

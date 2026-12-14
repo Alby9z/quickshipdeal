@@ -41,7 +41,7 @@ export async function confirmNewsletterAction(_: unknown, form: FormData): Promi
 }
 
 export async function unsubscribeNewsletterAction(_: unknown, form: FormData): Promise<ActionResult> {
-  const ok = await unsubscribe(String(form.get("t") ?? ""));
+  const ok = await unsubscribe(String(form.get("t") ?? ""), new Date(), String(form.get("c") ?? "") || null);
   return ok ? { ok: true, message: "Vous êtes désinscrit(e). Vous ne recevrez plus la newsletter." } : { ok: false, error: "Lien invalide." };
 }
 

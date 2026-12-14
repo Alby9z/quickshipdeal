@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
  * Réglages administrables stockés dans AppSetting (clé → JSON validé par Zod).
  * Aucune information légale n'est inventée : un champ vide reste vide et est signalé.
  */
+const socialUrl = z.string().default("").refine((v) => v === "" || /^https:\/\/[^\s]+$/.test(v), "Adresse de réseau social invalide : elle doit commencer par https://");
+
 export const businessSchema = z.object({
   legalName: z.string().default(""),
   tradeName: z.string().default("QuickShipDeals"),
@@ -27,6 +29,12 @@ export const businessSchema = z.object({
   mediatorName: z.string().default(""),
   mediatorUrl: z.string().default(""),
   createdOn: z.string().default(""),
+  /** Réseaux sociaux officiels (https://…) : affichés dans le pied des newsletters seulement s'ils sont renseignés. */
+  facebookUrl: socialUrl,
+  instagramUrl: socialUrl,
+  tiktokUrl: socialUrl,
+  pinterestUrl: socialUrl,
+  youtubeUrl: socialUrl,
 });
 export type BusinessSettings = z.infer<typeof businessSchema>;
 

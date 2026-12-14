@@ -81,3 +81,15 @@ export async function revalidateSelection(productIds: string[]): Promise<Product
   const rows = await db.product.findMany({ where: { AND: [promotableWhere(), { id: { in: productIds } }] }, include: productCardInclude });
   return productIds.map((id) => rows.find((r) => r.id === id)).filter((r): r is NonNullable<typeof r> => !!r).map(toCard);
 }
+
+/** Recherche dans le catalogue pour l'administration : uniquement des produits promouvables (publiés, disponibles, avec photo). */
+export async function searchPromotableProducts(opts: { q?: string; categorySlug?: string; onSale?: boolean; limit?: number }): Promise<ProductCardData[]> {
+  const and: Prisma.ProductWhereInput[] = [promotableWhere()];
+  const q = opts.q?.trim();
+  if (q) and.push({ OR: [{ name: { contains: q, mode: "insensitive" } }, { sku: { contains: q, mode: "insensitive" } }] });
+  const cats = await categoryIds(opts.categorySlug ? [opts.categorySlug] : []);
+  if (cats) and.push({ OR: [{ primaryCategoryId: { in: cats } }, { categories: { some: { categoryId: { in: cats } } } }] });
+  const rows = await db.product.findMany({ where: { AND: and }, include: productCardInclude, orderBy: [{ publishedAt: "desc" }, { id: "asc" }], take: Math.min(60, opts.limit ?? 24) });
+  const cards = rows.map(toCard);
+  return opts.onSale ? cards.filter((c) => c.price.onSale) : cards;
+}

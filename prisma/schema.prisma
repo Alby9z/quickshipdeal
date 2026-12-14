@@ -1139,30 +1139,72 @@ model NewsletterSubscriber {
 
 /// Campagne newsletter préparée depuis le catalogue. Aucun envoi sans validation explicite ET envoi activé.
 model NewsletterCampaign {
-  id            String    @id @default(cuid())
-  title         String // nom interne
-  subject       String
-  preheader     String?
-  intro         String?
-  kind          String // new_published | new_imported | promotions | category | trending | custom
-  categorySlugs String[]  @default([])
-  sinceDays     Int       @default(14)
-  productIds    String[]  @default([]) // sélection figée, revérifiée à l'envoi (dépubliés / épuisés retirés)
-  status        String    @default("draft") // draft | scheduled | approved | sending | sent | cancelled
-  scheduledAt   DateTime?
-  approvedAt    DateTime?
-  approvedById  String?
-  sentAt        DateTime?
-  recipients    Int? // statistiques : renseignées par l'envoi et le fournisseur d'e-mails
-  delivered     Int?
-  opens         Int?
-  clicks        Int?
-  unsubscribes  Int?
-  createdById   String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                     String               @id @default(cuid())
+  title                  String // nom interne
+  subject                String
+  preheader              String?
+  intro                  String?
+  kind                   String // new_published | new_imported | promotions | category | trending | custom
+  categorySlugs          String[]             @default([])
+  sinceDays              Int                  @default(14)
+  productIds             String[]             @default([]) // sélection figée, revérifiée à l'envoi (dépubliés / épuisés retirés)
+  status                 String               @default("draft") // draft | scheduled | approved | sending | sent | cancelled
+  scheduledAt            DateTime?
+  approvedAt             DateTime?
+  approvedById           String?
+  sentAt                 DateTime?
+  recipients             Int? // statistiques : renseignées par l'envoi et le fournisseur d'e-mails
+  delivered              Int?
+  opens                  Int?
+  clicks                 Int?
+  unsubscribes           Int?
+  createdById            String?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+  /// Modèle éditorial : nouveautes | promotions | selection | saison (voir modules/newsletter/templates.ts)
+  template               String               @default("nouveautes")
+  /// Bannière : brand:<clé> (visuel de marque hébergé sur le site), product:<id> (photo d'un produit), url:<https://…>
+  heroImage              String?
+  heroTitle              String?
+  heroText               String?
+  heroCtaLabel           String?
+  productsTitle          String?
+  /// « Sélection du moment » : produits choisis dans le catalogue + univers mis en avant
+  selectionTitle         String?
+  selectionProductIds    String[]             @default([])
+  selectionCategorySlugs String[]             @default([])
+  /// Offres réellement actives à mettre en avant (revérifiées au rendu et à l'envoi)
+  promotionIds           String[]             @default([])
+  couponIds              String[]             @default([])
+  closingTitle           String?
+  closingText            String?
+  lastTestAt             DateTime?
+  lastTestTo             String?
+  deliveries             NewsletterDelivery[]
 
   @@index([status, scheduledAt])
+}
+
+/// Un envoi de campagne à un abonné : base des statistiques (Resend : délivré, ouvert, cliqué, rebond).
+model NewsletterDelivery {
+  id             String             @id @default(cuid())
+  campaignId     String
+  campaign       NewsletterCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  subscriberId   String?
+  email          String
+  status         String             @default("sent") // sent | failed | blocked
+  resendId       String?            @unique
+  error          String?
+  sentAt         DateTime           @default(now())
+  deliveredAt    DateTime?
+  openedAt       DateTime?
+  clickedAt      DateTime?
+  bouncedAt      DateTime?
+  complainedAt   DateTime?
+  unsubscribedAt DateTime?
+
+  @@unique([campaignId, email])
+  @@index([campaignId])
 }
 
 // ─────────────────────────── Contenu ───────────────────────────
