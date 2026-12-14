@@ -65,11 +65,11 @@ export function UniverseCard({
         )}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-night-950/25 to-transparent" />
       </div>
-      <div className="relative flex flex-1 flex-col px-4 pb-4 pt-7 sm:px-5">
+      <div className="relative flex flex-1 flex-col px-4 pb-4 pt-6 sm:px-5 sm:pt-7">
         <span
-          className={`absolute -top-6 left-4 grid size-12 place-items-center rounded-2xl shadow-lift ring-4 ring-white sm:left-5 ${v.badge}`}
+          className={`absolute -top-5 left-4 grid size-10 place-items-center rounded-xl shadow-lift ring-4 ring-white sm:-top-6 sm:left-5 sm:size-12 sm:rounded-2xl ${v.badge}`}
         >
-          <Icon className="size-6" strokeWidth={2} aria-hidden />
+          <Icon className="size-5 sm:size-6" strokeWidth={2} aria-hidden />
         </span>
         <p className="font-bold leading-snug text-night-900 group-hover:text-electric-500">
           {name}
