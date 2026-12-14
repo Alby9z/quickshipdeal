@@ -5,7 +5,7 @@ import { Check, Loader2, ShoppingCart } from "lucide-react";
 import { addToCartAction } from "@/actions/cart";
 import { Button, type ButtonProps } from "@/components/ui/button";
 
-export function AddToCartButton({ productId, variantId, quantity = 1, disabled, className, size, label = "Ajouter" }: { productId: string; variantId?: string | null; quantity?: number; disabled?: boolean; className?: string; size?: ButtonProps["size"]; label?: string }) {
+export function AddToCartButton({ productId, variantId, quantity = 1, disabled, className, buttonClassName, size, label = "Ajouter" }: { productId: string; variantId?: string | null; quantity?: number; disabled?: boolean; className?: string; buttonClassName?: string; size?: ButtonProps["size"]; label?: React.ReactNode }) {
   const [pending, start] = useTransition();
   const [state, setState] = useState<{ ok: boolean; msg: string } | null>(null);
   return (
@@ -13,7 +13,7 @@ export function AddToCartButton({ productId, variantId, quantity = 1, disabled, 
       <Button
         type="button"
         size={size}
-        className="w-full"
+        className={buttonClassName ? `w-full ${buttonClassName}` : "w-full"}
         disabled={disabled || pending}
         onClick={() =>
           start(async () => {

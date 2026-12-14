@@ -44,14 +44,14 @@ function OfferCard({ product, large = false }: { product: ProductCardData; large
           {p.price.discountPercent != null && <span className="rounded-full bg-orange-500 px-2.5 py-1 text-xs font-extrabold text-white">−{p.price.discountPercent} %</span>}
         </div>
       </Link>
-      <div className={`flex flex-col gap-2 ${large ? "p-5" : "p-3 sm:p-4"}`}>
-        <h3 className={`line-clamp-2 font-semibold leading-snug text-night-900 ${large ? "text-lg" : "text-sm"}`}><Link href={`/produit/${p.slug}`} className="hover:text-electric-500">{p.name}</Link></h3>
+      <div className={`flex flex-col ${large ? "gap-2" : "gap-1"} ${large ? "p-5" : "p-2.5 sm:p-3"}`}>
+        <h3 className={`line-clamp-2 font-semibold leading-snug text-night-900 ${large ? "text-lg" : "text-xs sm:text-[13px]"}`}><Link href={`/produit/${p.slug}`} className="hover:text-electric-500">{p.name}</Link></h3>
         <div className="flex flex-wrap items-baseline gap-2">
-          <span className={`font-extrabold text-orange-600 ${large ? "text-2xl" : "text-lg"}`}>{formatEuros(p.price.unitCents)}</span>
-          {p.price.compareAtCents != null && <span className="text-sm text-muted line-through" aria-label={`Prix de référence ${formatEuros(p.price.compareAtCents)}`}>{formatEuros(p.price.compareAtCents)}</span>}
+          <span className={`font-extrabold text-orange-600 ${large ? "text-2xl" : "text-base"}`}>{formatEuros(p.price.unitCents)}</span>
+          {p.price.compareAtCents != null && <span className={`text-muted line-through ${large ? "text-sm" : "text-xs"}`} aria-label={`Prix de référence ${formatEuros(p.price.compareAtCents)}`}>{formatEuros(p.price.compareAtCents)}</span>}
         </div>
         {p.offer?.endsAt && <p className="text-xs text-muted">Jusqu&apos;au {formatDate(p.offer.endsAt)}</p>}
-        <Link href={`/produit/${p.slug}`} className={`mt-1 inline-flex items-center justify-center gap-1 rounded-xl bg-orange-500 font-semibold text-white hover:bg-orange-600 ${large ? "h-11 text-sm" : "h-9 text-xs"}`}>Découvrir l&apos;offre <ArrowRight className="size-4" aria-hidden /></Link>
+        <Link href={`/produit/${p.slug}`} className={`mt-1 inline-flex items-center justify-center gap-1 rounded-xl bg-orange-500 font-semibold text-white hover:bg-orange-600 ${large ? "h-11 text-sm" : "h-8 rounded-lg text-xs"}`}>Découvrir l&apos;offre <ArrowRight className="size-4" aria-hidden /></Link>
       </div>
     </article>
   );
