@@ -159,8 +159,13 @@ export default async function CampaignPage({ params, searchParams }: { params: P
               </Panel>
 
               <Panel title="5. Offres et avantages (réellement actives)">
-                <AdminForm action={updateCampaignAction} submit="Enregistrer les offres">
+                <p className="mb-3 rounded-xl border border-line p-3 text-sm" data-testid="offres-enregistrees">
+                  <span className="font-medium">Actuellement dans l&apos;e-mail (enregistré) : </span>
+                  {pv.offers.length === 0 ? <span className="text-muted">aucune offre. Seule la livraison générale est rappelée.</span> : pv.offers.map((o, i) => <span key={o.id}>{i ? ", " : ""}<strong className={o.code ? "font-mono" : undefined}>{o.code ?? o.title}</strong></span>)}
+                </p>
+                <AdminForm key={`offres-${c.updatedAt.toISOString()}`} action={updateCampaignAction} submit="Enregistrer les offres">
                   <Hidden id={c.id} section="offers" />
+                  <p className="text-xs text-muted">Cochez uniquement les offres à mettre en avant, puis cliquez sur « Enregistrer les offres ». Une case décochée sans enregistrement ne change pas l&apos;e-mail ni le test.</p>
                   {offersAvail.promotions.length + offersAvail.coupons.length === 0 && <p className="text-sm text-muted">Aucune promotion ni aucun code actif en ce moment.</p>}
                   {offersAvail.promotions.length > 0 && <fieldset><legend className="mb-1 text-sm font-medium">Promotions en cours</legend><div className="space-y-1">{offersAvail.promotions.map((p) => <Checkbox key={p.id} name="promotionIds" value={p.id} defaultChecked={c.promotionIds.includes(p.id)} label={<span><strong>{p.badgeLabel || p.name}</strong> · {discountLabel(p.type, p.value)} · {p._count.products} produit(s){p.endsAt ? ` · jusqu'au ${formatDate(p.endsAt)}` : ""}</span>} />)}</div></fieldset>}
                   {offersAvail.coupons.length > 0 && <fieldset><legend className="mb-1 text-sm font-medium">Codes de réduction actifs</legend><div className="space-y-1">{offersAvail.coupons.map((k) => <Checkbox key={k.id} name="couponIds" value={k.id} defaultChecked={c.couponIds.includes(k.id)} label={<span><strong className="font-mono">{k.code}</strong> · {discountLabel(k.type, k.value)}{k.minSubtotalCents ? ` dès ${formatEuros(k.minSubtotalCents)}` : ""}{k.endsAt ? ` · jusqu'au ${formatDate(k.endsAt)}` : ""}{k.description ? ` · ${k.description}` : ""}</span>} />)}</div></fieldset>}
@@ -191,7 +196,8 @@ export default async function CampaignPage({ params, searchParams }: { params: P
                   <input type="hidden" name="id" value={c.id} />
                   <Field label="Destinataire (votre adresse ou une adresse de test autorisée)"><Input name="to" type="email" defaultValue={staff.email} required /></Field>
                 </AdminForm>
-                <p className="mt-2 text-xs text-muted">Objet préfixé [TEST], liens personnels factices, jamais envoyé aux abonnés. 10 tests par heure au maximum.{c.lastTestAt ? ` Dernier test : ${formatDate(c.lastTestAt, true)} à ${c.lastTestTo}.` : ""}</p>
+                <p className="mt-2 text-xs text-muted">Le test reprend exactement la version enregistrée (aperçu ci-contre) : offres incluses : {pv.offers.length ? pv.offers.map((o) => o.code ?? o.title).join(", ") : "aucune"}.</p>
+                <p className="mt-1 text-xs text-muted">Objet préfixé [TEST], liens personnels factices, jamais envoyé aux abonnés. 10 tests par heure au maximum.{c.lastTestAt ? ` Dernier test : ${formatDate(c.lastTestAt, true)} à ${c.lastTestTo}.` : ""}</p>
               </Panel>
 
               <Panel title="8. Programmer">
@@ -205,7 +211,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
               <Panel title="9. Validation et envoi">
                 <div className="flex flex-wrap gap-2">
                   {c.status !== "approved" && <AdminForm action={approveCampaignAction} submit="Approuver après relecture" inline><input type="hidden" name="id" value={c.id} /></AdminForm>}
-                  <AdminForm action={sendCampaignAction} submit="Envoyer maintenant" inline variant="night" confirm={`Envoyer cette campagne à ${recipients.length} abonné(s) confirmé(s) ?`}><input type="hidden" name="id" value={c.id} /></AdminForm>
+                  {recipients.length === 0 ? <p className="text-sm text-muted">Aucun abonné confirmé ne correspond : l&apos;envoi est bloqué tant que personne n&apos;a confirmé son inscription.</p> : <AdminForm action={sendCampaignAction} submit="Envoyer maintenant" inline variant="night" confirm={`Envoyer cette campagne à ${recipients.length} abonné(s) confirmé(s) ?`}><input type="hidden" name="id" value={c.id} /></AdminForm>}
                   <AdminForm action={cancelCampaignAction} submit="Annuler la campagne" inline variant="danger" confirm="Annuler cette campagne ?"><input type="hidden" name="id" value={c.id} /></AdminForm>
                 </div>
                 {!sending.enabled && <p className="mt-3 text-xs text-red-600">Envoi aux abonnés bloqué : {sending.reasons.join(" ")}</p>}

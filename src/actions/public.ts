@@ -36,7 +36,14 @@ const NL_SENT = "Merci ! Si cette adresse n'est pas déjà inscrite, un e-mail d
 /** Confirmation par bouton (et non à l'ouverture du lien) : les antivirus de messagerie qui visitent les liens ne valident rien. */
 export async function confirmNewsletterAction(_: unknown, form: FormData): Promise<ActionResult> {
   const r = await confirmSubscription(String(form.get("t") ?? ""));
-  if (r.ok) return { ok: true, message: "Inscription confirmée. Merci !" };
+  if (r.ok) {
+    // E-mail de bienvenue (une seule fois par abonné confirmé), avec ses liens de préférences et de désinscription.
+    if (r.justConfirmed && r.subscriber.unsubscribeToken) {
+      const t = encodeURIComponent(r.subscriber.unsubscribeToken);
+      await sendEmail({ type: "newsletter_welcome", to: r.subscriber.email, data: { preferencesUrl: `${siteUrl()}/newsletter/preferences?t=${t}`, unsubscribeUrl: `${siteUrl()}/newsletter/desinscription?t=${t}` }, idempotencyKey: `newsletter_welcome:${r.subscriber.id}:${r.subscriber.consentAt?.toISOString() ?? ""}` }).catch(() => null);
+    }
+    return { ok: true, message: "Inscription confirmée. Bienvenue ! Un e-mail récapitulatif vient de vous être envoyé." };
+  }
   return { ok: false, error: r.reason === "expired" ? "Ce lien a expiré : inscrivez-vous à nouveau." : "Lien invalide." };
 }
 

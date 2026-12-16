@@ -137,6 +137,18 @@ export const newsletterSchema = z.object({
   sendingEnabled: z.boolean().default(false),
   /** Nombre maximum de produits par campagne. */
   maxProducts: z.number().int().min(1).max(24).default(8),
+  /**
+   * Préparation automatique de campagnes périodiques. Elle crée seulement un BROUILLON (jamais approuvé,
+   * jamais envoyé) : un administrateur relit, s'envoie un test, approuve puis programme.
+   */
+  autoDraft: z.object({
+    enabled: z.boolean().default(false),
+    frequency: z.enum(["hebdomadaire", "mensuelle"]).default("hebdomadaire"),
+    /** Jour de préparation (1 = lundi … 7 = dimanche), heure de Paris. */
+    weekday: z.number().int().min(1).max(7).default(2),
+    hour: z.number().int().min(0).max(23).default(9),
+    template: z.enum(["nouveautes", "promotions", "selection", "saison"]).default("nouveautes"),
+  }).default({ enabled: false, frequency: "hebdomadaire", weekday: 2, hour: 9, template: "nouveautes" }),
 });
 export type NewsletterSettings = z.infer<typeof newsletterSchema>;
 
@@ -174,7 +186,7 @@ async function read<K extends Key>(key: K): Promise<Value<K>> {
 
 export const getSetting = cache(read);
 
-export async function setSetting<K extends Key>(key: K, value: Value<K>, actorId?: string) {
+export async function setSetting<K extends Key>(key: K, value: z.input<(typeof schemas)[K]>, actorId?: string) {
   const parsed = schemas[key].parse(value);
   await db.appSetting.upsert({
     where: { key },

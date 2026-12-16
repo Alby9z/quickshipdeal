@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId } from "react";
+import { useActionState, useEffect, useId } from "react";
+import { useRouter } from "next/navigation";
 import { submitWithoutReset } from "@/lib/form-submit";
 import { subscribeNewsletterAction } from "@/actions/public";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,11 @@ import { cn } from "@/lib/utils";
 export function NewsletterForm({ dark = false, source = "footer", compact = false }: { dark?: boolean; source?: "footer" | "accueil" | "boutique" | "page"; compact?: boolean }) {
   const [state, action, pending] = useActionState(subscribeNewsletterAction, null);
   const id = useId();
+  const router = useRouter();
+  // Après une inscription acceptée : page dédiée « vérifiez votre boîte de réception ».
+  useEffect(() => {
+    if (state?.ok) router.push("/newsletter/merci");
+  }, [state, router]);
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-2" data-newsletter-source={source}>
       <input type="hidden" name="source" value={source} />

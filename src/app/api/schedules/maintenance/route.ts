@@ -6,6 +6,7 @@ import { lowStockAlerts, operationalAlerts, publishScheduledPosts, reconcilePend
 import { syncCjTracking } from "@/modules/suppliers/cj-tracking";
 import { retentionPurge } from "@/modules/privacy/retention";
 import { retryPendingEmails } from "@/modules/emails/service";
+import { prepareAutoCampaign } from "@/modules/newsletter/automation";
 import { dispatchDueCampaigns } from "@/modules/newsletter/campaigns";
 
 /**
@@ -33,6 +34,7 @@ const TASKS: [string, () => Promise<unknown>][] = [
   ["retryPendingEmails", () => retryPendingEmails()],
   // Campagnes newsletter programmées ET approuvées : ne fait rien tant que l'envoi n'est pas activé (verrou inchangé).
   ["dispatchDueCampaigns", () => dispatchDueCampaigns()],
+  ["prepareAutoCampaign", () => prepareAutoCampaign()],
 ];
 
 /**

@@ -66,6 +66,10 @@ export const updateCampaignAction = adminAction("promotion:write", async (user, 
     Object.assign(data, { subject: str(f, "subject"), preheader: optStr(f, "preheader"), intro: optStr(f, "intro"), productIds: f.getAll("productIds").map(String) });
   }
   await updateCampaign(id, data, user.id);
+  if (section === "offers") {
+    const saved = await savedOffersLabel(data.promotionIds ?? [], data.couponIds ?? []);
+    return { message: `Offres enregistrées : ${saved || "aucune"}. L'aperçu et le prochain test reprennent cette sélection.`, revalidate: P(id) };
+  }
   return { message: "Enregistré (brouillon : à approuver de nouveau avant envoi)", revalidate: P(id) };
 });
 
@@ -130,3 +134,28 @@ export const newsletterSendingAction = adminAction("settings:write", async (user
   await audit({ actorId: user.id, action: enable ? "newsletter.sending_on" : "newsletter.sending_off", entityType: "AppSetting", entityId: "newsletter" });
   return { message: enable ? "Envoi des newsletters activé" : "Envoi des newsletters désactivé", revalidate: P() };
 });
+
+/** Préparation automatique de brouillons périodiques (jamais d'envoi automatique). */
+export const newsletterAutoDraftAction = adminAction("settings:write", async (user, f) => {
+  const { getSetting, setSetting } = await import("@/modules/settings/service");
+  const s = await getSetting("newsletter");
+  const autoDraft = {
+    enabled: f.get("enabled") === "on",
+    frequency: str(f, "frequency") === "mensuelle" ? ("mensuelle" as const) : ("hebdomadaire" as const),
+    weekday: Math.min(7, Math.max(1, Number(str(f, "weekday")) || 2)),
+    hour: Math.min(23, Math.max(0, Number(str(f, "hour")) || 0)),
+    template: (str(f, "template") in NEWSLETTER_TEMPLATES ? str(f, "template") : "nouveautes") as TemplateKey,
+  };
+  await setSetting("newsletter", { ...s, autoDraft }, user.id);
+  await audit({ actorId: user.id, action: "newsletter.auto_draft_settings", entityType: "AppSetting", entityId: "newsletter", changes: autoDraft });
+  return { message: autoDraft.enabled ? "Préparation automatique activée (brouillons uniquement)" : "Préparation automatique désactivée", revalidate: P() };
+});
+
+/** Libellé des offres réellement enregistrées sur la campagne (codes puis promotions), pour la confirmation. */
+async function savedOffersLabel(promotionIds: string[], couponIds: string[]) {
+  const [coupons, promos] = await Promise.all([
+    couponIds.length ? db.coupon.findMany({ where: { id: { in: couponIds } }, select: { id: true, code: true } }) : [],
+    promotionIds.length ? db.promotion.findMany({ where: { id: { in: promotionIds } }, select: { id: true, name: true, badgeLabel: true } }) : [],
+  ]);
+  return [...coupons.map((k) => k.code), ...promos.map((p) => p.badgeLabel || p.name)].join(", ");
+}

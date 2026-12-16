@@ -10,6 +10,7 @@ import { randomToken } from "@/lib/utils";
  */
 export const CONSENT_TEXT = "J'accepte de recevoir les offres et nouveautés de QuickShipDeals par e-mail. Désinscription possible à tout moment.";
 export const CONFIRM_TTL_HOURS = 48;
+export const RESEND_CONFIRM_AFTER_MS = 10 * 60_000;
 export const SOURCES = ["footer", "accueil", "boutique", "page"] as const;
 export type Source = (typeof SOURCES)[number];
 
@@ -28,6 +29,10 @@ export function parsePreferences(v: unknown): Preferences {
 export async function subscribe(email: string, source: Source, ip: string | null, now = new Date()) {
   const existing = await db.newsletterSubscriber.findUnique({ where: { email } });
   if (existing?.status === "confirmed") return { token: null, alreadyConfirmed: true };
+  // Demande répétée : pas de nouvel e-mail de confirmation pendant 10 minutes (anti-abus), le lien envoyé reste valable.
+  if (existing?.status === "pending" && existing.confirmTokenExpiresAt && existing.confirmTokenExpiresAt > now && now.getTime() - existing.updatedAt.getTime() < RESEND_CONFIRM_AFTER_MS) {
+    return { token: null, alreadyConfirmed: false, throttled: true };
+  }
   const token = randomToken();
   const data = {
     status: "pending", confirmToken: token, confirmTokenExpiresAt: new Date(now.getTime() + CONFIRM_TTL_HOURS * 3_600_000),
@@ -44,10 +49,10 @@ export async function subscribe(email: string, source: Source, ip: string | null
 export async function confirmSubscription(token: string, now = new Date()) {
   const sub = await db.newsletterSubscriber.findUnique({ where: { confirmToken: token } });
   if (!sub) return { ok: false as const, reason: "invalid" as const };
-  if (sub.status === "confirmed") return { ok: true as const, subscriber: sub };
+  if (sub.status === "confirmed") return { ok: true as const, subscriber: sub, justConfirmed: false };
   if (sub.confirmTokenExpiresAt && sub.confirmTokenExpiresAt < now) return { ok: false as const, reason: "expired" as const };
   const updated = await db.newsletterSubscriber.update({ where: { id: sub.id }, data: { status: "confirmed", consentAt: now, confirmTokenExpiresAt: null, unsubscribeToken: sub.unsubscribeToken ?? randomToken() } });
-  return { ok: true as const, subscriber: updated };
+  return { ok: true as const, subscriber: updated, justConfirmed: true };
 }
 
 /** Désinscription par jeton. campaignId (lien ?c= de l'e-mail) attribue la désinscription à la campagne (statistiques). */

@@ -8,7 +8,7 @@ import { formatDate } from "@/lib/utils";
  * (promotions de la boutique, codes de réduction, livraison offerte lue dans les tarifs de livraison).
  * Rien n'est inventé : une offre expirée ou désactivée disparaît d'elle-même de l'e-mail.
  */
-export type OfferLine = { id: string; kind: "promotion" | "coupon"; title: string; detail: string; code: string | null; endsAt: Date | null; href: string };
+export type OfferLine = { id: string; kind: "promotion" | "coupon"; type: DiscountType; title: string; detail: string; code: string | null; endsAt: Date | null; href: string; minSubtotalCents: number | null };
 export type ShippingOffer = { priceCents: number; freeAboveCents: number | null } | null;
 
 export function discountLabel(type: DiscountType, value: number) {
@@ -31,8 +31,12 @@ export async function listActiveOffers(now = new Date()) {
 
 const until = (d: Date | null) => (d ? ` · jusqu'au ${formatDate(d)}` : "");
 
-/** Offres choisies pour une campagne, revérifiées : seules les offres encore actives sont rendues. */
-export async function loadCampaignOffers(promotionIds: string[], couponIds: string[], now = new Date()): Promise<OfferLine[]> {
+/**
+ * Offres choisies pour une campagne, revérifiées : seules les offres explicitement cochées (identifiants
+ * enregistrés sur la campagne) ET encore actives sont rendues. Aucune offre n'est ajoutée d'office.
+ * Un code « livraison offerte » est présenté par rapport au seuil général de livraison gratuite.
+ */
+export async function loadCampaignOffers(promotionIds: string[], couponIds: string[], now = new Date(), shipping: ShippingOffer = null): Promise<OfferLine[]> {
   if (!promotionIds.length && !couponIds.length) return [];
   const [promos, coupons] = await Promise.all([
     promotionIds.length ? db.promotion.findMany({ where: { AND: [livePromotion(now), { id: { in: promotionIds } }] } }) : [],
@@ -41,13 +45,14 @@ export async function loadCampaignOffers(promotionIds: string[], couponIds: stri
   const lines: OfferLine[] = [];
   for (const id of promotionIds) {
     const p = promos.find((x) => x.id === id);
-    if (p) lines.push({ id: p.id, kind: "promotion", title: p.badgeLabel || p.name, detail: `${discountLabel(p.type, p.value)} sur une sélection de produits${until(p.endsAt)}${p.description ? ` — ${p.description}` : ""}`, code: null, endsAt: p.endsAt, href: "/promotions" });
+    if (p) lines.push({ id: p.id, kind: "promotion", type: p.type, minSubtotalCents: null, title: p.badgeLabel || p.name, detail: `${discountLabel(p.type, p.value)} sur une sélection de produits${until(p.endsAt)}${p.description ? ` — ${p.description}` : ""}`, code: null, endsAt: p.endsAt, href: "/promotions" });
   }
   for (const id of couponIds) {
     const c = coupons.find((x) => x.id === id);
     if (!c || (c.maxUses != null && c.usedCount >= c.maxUses)) continue;
     const min = c.minSubtotalCents ? ` dès ${formatEuros(c.minSubtotalCents)} d'achat` : "";
-    lines.push({ id: c.id, kind: "coupon", title: c.description || `Code ${c.code}`, detail: `${discountLabel(c.type, c.value)}${min}${until(c.endsAt)}, à saisir dans le panier`, code: c.code, endsAt: c.endsAt, href: "/panier" });
+    const vsGeneral = c.type === "FREE_SHIPPING" && shipping?.freeAboveCents != null && (c.minSubtotalCents ?? 0) < shipping.freeAboveCents ? ` avec ce code (au lieu de ${formatEuros(shipping.freeAboveCents)} sans code)` : "";
+    lines.push({ id: c.id, kind: "coupon", type: c.type, minSubtotalCents: c.minSubtotalCents, title: c.description || `Code ${c.code}`, detail: `${discountLabel(c.type, c.value)}${min}${vsGeneral}${until(c.endsAt)}, à saisir dans le panier`, code: c.code, endsAt: c.endsAt, href: "/panier" });
   }
   return lines;
 }

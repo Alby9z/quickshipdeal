@@ -43,7 +43,7 @@ export type CampaignCreateInput = {
  * Création en brouillon. Le modèle choisi pré-remplit bannière, textes et ordre des blocs (modifiables ensuite) ;
  * la sélection automatique de départ vient du catalogue réel.
  */
-export async function createCampaign(input: CampaignCreateInput, actorId: string) {
+export async function createCampaign(input: CampaignCreateInput, actorId: string | null) {
   if (!input.subject.trim() || !input.title.trim()) throw new AppError("Nom et objet requis.");
   const tplKey: TemplateKey = input.template && input.template in NEWSLETTER_TEMPLATES ? input.template : "nouveautes";
   const tpl = NEWSLETTER_TEMPLATES[tplKey];
@@ -171,12 +171,12 @@ async function resolveHero(c: Pick<NewsletterCampaign, "heroImage" | "template" 
  */
 export async function buildCampaign(c: NewsletterCampaign) {
   const url = siteUrl();
-  const [products, selection, cats, offers, shipping, business, store, hero] = await Promise.all([
+  const shipping = await shippingOffer();
+  const [products, selection, cats, offers, business, store, hero] = await Promise.all([
     revalidateSelection(c.productIds),
     revalidateSelection(c.selectionProductIds.filter((x) => !c.productIds.includes(x))),
     c.selectionCategorySlugs.length ? db.category.findMany({ where: { slug: { in: c.selectionCategorySlugs }, isVisible: true }, select: { name: true, slug: true } }) : [],
-    loadCampaignOffers(c.promotionIds, c.couponIds),
-    shippingOffer(),
+    loadCampaignOffers(c.promotionIds, c.couponIds, new Date(), shipping),
     getSetting("business"),
     getSetting("store"),
     resolveHero(c, url),
@@ -187,6 +187,9 @@ export async function buildCampaign(c: NewsletterCampaign) {
   return { url, products, selection, categories, offers, shipping, hero, render };
 }
 
+/** Jeton factice des aperçus et des tests envoyés à une adresse non abonnée. */
+export const TEST_TOKEN = "apercu";
+
 const personalLinks = (url: string, token: string, campaignId?: string) => ({
   unsubscribeUrl: `${url}/newsletter/desinscription?t=${encodeURIComponent(token)}${campaignId ? `&c=${encodeURIComponent(campaignId)}` : ""}`,
   preferencesUrl: `${url}/newsletter/preferences?t=${encodeURIComponent(token)}`,
@@ -196,7 +199,7 @@ const personalLinks = (url: string, token: string, campaignId?: string) => ({
 export async function previewCampaign(id: string) {
   const c = await db.newsletterCampaign.findUniqueOrThrow({ where: { id } });
   const b = await buildCampaign(c);
-  const mail = b.render(personalLinks(b.url, "apercu"));
+  const mail = b.render(personalLinks(b.url, TEST_TOKEN));
   const removed = c.productIds.length - b.products.length + Math.max(0, c.selectionProductIds.filter((x) => !c.productIds.includes(x)).length - b.selection.length);
   const droppedOffers = c.promotionIds.length + c.couponIds.length - b.offers.length;
   return { campaign: c, products: b.products, selection: b.selection, categories: b.categories, offers: b.offers, shipping: b.shipping, hero: b.hero, removed, droppedOffers, ...mail };
@@ -225,7 +228,10 @@ export async function sendTestEmail(id: string, to: string, actor: { id: string;
   const c = await db.newsletterCampaign.findUniqueOrThrow({ where: { id } });
   const b = await buildCampaign(c);
   if (!b.products.length && !b.selection.length) throw new AppError("Ajoutez au moins un produit avant l'envoi de test.");
-  const mail = b.render(personalLinks(b.url, "apercu"));
+  // Si l'adresse de test est elle-même abonnée confirmée, ses vrais liens personnels sont utilisés : le parcours
+  // désinscription / préférences peut être vérifié de bout en bout (sans identifiant de campagne : aucune statistique).
+  const self = await db.newsletterSubscriber.findFirst({ where: { email: address, status: "confirmed", unsubscribeToken: { not: null } }, select: { unsubscribeToken: true } });
+  const mail = b.render(personalLinks(b.url, self?.unsubscribeToken ?? TEST_TOKEN));
   const res = await deliverViaResend({ to: address, subject: `[TEST] ${mail.subject}`, html: mail.html, text: mail.text, idempotencyKey: `newsletter-test:${c.id}:${address}:${Date.now()}` });
   await audit({ actorId: actor.id, action: "newsletter.campaign_test", entityType: "NewsletterCampaign", entityId: id, changes: { to: address, status: res.status } });
   if (res.status !== "sent") throw new AppError(`Test non envoyé : ${"error" in res && res.error ? res.error : res.status === "not_configured" ? "Resend non configuré" : res.status}`);
@@ -281,6 +287,11 @@ export async function sendCampaign(id: string, actorId: string | null) {
   if (b.products.length === 0 && b.selection.length === 0) {
     await db.newsletterCampaign.update({ where: { id }, data: { status: "draft" } });
     throw new AppError("Plus aucun produit promouvable : campagne remise en brouillon.");
+  }
+  // Aucun abonné confirmé concerné : rien ne part et la campagne reste approuvée (pas de faux « envoyée »).
+  if (recipients.length === 0 && already.length === 0) {
+    await db.newsletterCampaign.update({ where: { id }, data: { status: "approved" } });
+    throw new AppError("Aucun abonné confirmé ne correspond à cette campagne : rien n'a été envoyé. La campagne reste approuvée.");
   }
   const done = new Set(already.map((d) => d.email));
   const interval = sendIntervalMs();

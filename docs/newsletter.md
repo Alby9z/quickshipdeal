@@ -20,3 +20,12 @@ Table `NewsletterDelivery` (un envoi par abonné, reprise sans doublon). Délivr
 
 ## Rendu
 `src/modules/newsletter/render.ts` : tableaux 600 px, styles en ligne, une règle `@media` (empilement mobile), commentaires MSO pour Outlook, boutons en cellules colorées, version texte. Bannières régénérables : `node scripts/newsletter-banners.mjs`.
+
+## Mise à jour du 14/12 (finalisation)
+
+- **Offres** : seules les offres cochées ET enregistrées sur la campagne apparaissent. L'écran affiche « Actuellement dans l'e-mail (enregistré) », la confirmation nomme les codes enregistrés, le bloc test rappelle les offres incluses. Le test et l'aperçu reprennent toujours la version enregistrée.
+- **Livraison** : un code « livraison offerte » à seuil inférieur au tarif général est présenté comme une exception (« dès 25 € avec ce code, au lieu de 49 € sans code »). Mention des conditions des codes (un par commande, une fois par client, peut être refusé sur certains articles : le panier l'indique).
+- **E-mail de test** : si l'adresse de test est abonnée confirmée, ses vrais liens de désinscription/préférences sont utilisés (sans identifiant de campagne, donc hors statistiques) ; sinon les liens d'exemple ouvrent une page explicative.
+- **Inscription** : page `/newsletter/merci` après envoi du formulaire ; pas de nouvel e-mail de confirmation pendant 10 min pour une adresse en attente ; e-mail `newsletter_welcome` après confirmation (préférences + désinscription).
+- **Envoi** : une campagne sans aucun abonné confirmé n'est plus marquée « envoyée » (refus explicite, reste approuvée).
+- **Périodique** : réglage `newsletter.autoDraft` (désactivé par défaut) ; la maintenance (toutes les 15 min) prépare un brouillon hebdomadaire ou mensuel au jour/heure choisis (Paris), uniquement s'il existe des produits réels. Jamais d'approbation ni d'envoi automatique.

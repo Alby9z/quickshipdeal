@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Alert } from "@/components/ui/misc";
+import { TEST_TOKEN } from "@/modules/newsletter/campaigns";
 import { TokenActionForm } from "@/components/shop/token-action-form";
 import { newsletterPreferencesAction } from "@/actions/public";
 import { TOPICS, findByPreferenceToken, parsePreferences } from "@/modules/newsletter/subscribers";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function Page({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
   const { t } = await searchParams;
   const [sub, universes] = await Promise.all([t ? findByPreferenceToken(t) : null, getNavCategories()]);
+  if (t === TEST_TOKEN) return <div className="container-page mt-16 max-w-xl"><Alert tone="info" title="Lien d'exemple (e-mail de test)">Dans un envoi réel, ce lien ouvre les préférences personnelles de l&apos;abonné (thèmes, univers, fréquence).</Alert></div>;
   if (!sub || !t) return <div className="container-page mt-16 max-w-xl"><Alert tone="error" title="Lien invalide">Ce lien de préférences n&apos;est pas reconnu.</Alert></div>;
   const prefs = parsePreferences(sub.preferences);
   return (

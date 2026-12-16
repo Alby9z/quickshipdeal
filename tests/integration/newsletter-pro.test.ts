@@ -114,6 +114,44 @@ describe("newsletter professionnelle : rendu", () => {
     expect(pv.html).not.toContain("NOEL5");
   });
 
+  it("offres : seuls les codes explicitement cochés apparaissent ; décocher retire le code de l'e-mail et du test", async () => {
+    const { campaign, staff } = await setup();
+    const end = new Date(Date.now() + 86_400_000);
+    const [n5, n10, liv] = await Promise.all([
+      db.coupon.create({ data: { code: "NOEL5", type: "FIXED", value: 500, minSubtotalCents: 4900, isActive: true, endsAt: end } }),
+      db.coupon.create({ data: { code: "NOEL10", type: "PERCENT", value: 1000, minSubtotalCents: 7900, isActive: true, endsAt: end } }),
+      db.coupon.create({ data: { code: "LIVRAISONNOEL", type: "FREE_SHIPPING", value: 0, minSubtotalCents: 2500, isActive: true, endsAt: end } }),
+    ]);
+    // Aucun code coché : aucun code dans l'e-mail, même actifs.
+    let pv = await previewCampaign(campaign.id);
+    for (const code of ["NOEL5", "NOEL10", "LIVRAISONNOEL"]) expect(pv.html).not.toContain(code);
+    // Un seul coché.
+    await updateCampaign(campaign.id, { couponIds: [n10.id] }, staff.id);
+    pv = await previewCampaign(campaign.id);
+    expect(pv.html).toContain("NOEL10");
+    expect(pv.html).not.toContain("NOEL5<");
+    expect(pv.html).not.toContain("LIVRAISONNOEL");
+    // Tout décoché (formulaire envoyé sans case) : plus aucun code, ni dans l'aperçu ni dans le test.
+    await updateCampaign(campaign.id, { couponIds: [] }, staff.id);
+    pv = await previewCampaign(campaign.id);
+    expect(pv.offers).toHaveLength(0);
+    await sendTestEmail(campaign.id, staff.email, { id: staff.id, email: staff.email });
+    const sent = deliver.mock.calls.at(-1)![0];
+    for (const code of ["NOEL5", "NOEL10", "LIVRAISONNOEL"]) { expect(sent.html).not.toContain(code); expect(sent.text).not.toContain(code); }
+    void n5; void liv;
+  });
+
+  it("livraison : un code livraison offerte dès 25 € est présenté comme une exception au seuil général de 49 €", async () => {
+    const { campaign, staff } = await setup();
+    const liv = await db.coupon.create({ data: { code: "LIVRAISONNOEL", type: "FREE_SHIPPING", value: 0, minSubtotalCents: 2500, isActive: true, endsAt: new Date(Date.now() + 86_400_000) } });
+    await updateCampaign(campaign.id, { couponIds: [liv.id] }, staff.id);
+    const pv = await previewCampaign(campaign.id);
+    expect(pv.html).toContain("LIVRAISONNOEL");
+    expect(pv.html).toContain("au lieu de 49,00");
+    expect(pv.html).toContain("Sans code : livraison offerte dès 49");
+    expect(pv.text).toContain("Un code par commande");
+  });
+
   it("les 4 modèles produisent un e-mail valide avec leurs textes par défaut", async () => {
     for (const t of ["nouveautes", "promotions", "selection", "saison"] as const) {
       await resetDb();
@@ -185,6 +223,14 @@ describe("newsletter professionnelle : envoi, verrou et statistiques", () => {
     deliver.mockClear();
     await sendCampaign(c2.id, staff.id);
     expect(deliver.mock.calls.map(([m]) => m.to)).toEqual(["a@example.test"]);
+  });
+
+  it("aucun abonné confirmé : rien ne part, la campagne n'est pas marquée « envoyée »", async () => {
+    const { campaign, staff } = await setup({ subscribers: [] });
+    await approveCampaign(campaign.id, staff.id);
+    await expect(sendCampaign(campaign.id, staff.id)).rejects.toThrow(/Aucun abonné confirmé/);
+    expect((await db.newsletterCampaign.findUniqueOrThrow({ where: { id: campaign.id } })).status).toBe("approved");
+    expect(deliver).not.toHaveBeenCalled();
   });
 
   it("reprise d'un envoi interrompu : aucun abonné ne reçoit deux fois", async () => {
