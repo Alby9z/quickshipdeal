@@ -13,6 +13,7 @@ import { homeSections } from "@/modules/catalog/repository";
 import { ProductGrid } from "@/components/shop/product-card";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/shop/motion";
+import { DealIn } from "@/components/shop/deal-in";
 import { UniverseCard } from "@/components/shop/universe-card";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
 import { PromoShowcase } from "@/components/shop/promo-showcase";
@@ -294,7 +295,7 @@ export default async function HomePage() {
 
       {s.categories.length > 0 && (
         <Section eyebrow="Explorer" title="Catégories" href="/categories">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+          <DealIn variant="flip" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {s.categories.map((c) => (
               <UniverseCard
                 key={c.id}
@@ -304,7 +305,7 @@ export default async function HomePage() {
                 coverUrl={c.coverUrl}
               />
             ))}
-          </div>
+          </DealIn>
         </Section>
       )}
 
