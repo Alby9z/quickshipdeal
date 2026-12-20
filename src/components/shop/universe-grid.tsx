@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
 import { db } from "@/lib/db";
 import { publicProductWhere } from "@/modules/catalog/repository";
+import { DealIn } from "./deal-in";
 
 /** Univers (catégories de 1er niveau) avec leurs sous-catégories et le nombre réel de produits publiés. */
 export async function loadUniverses() {
@@ -43,7 +44,7 @@ export function UniverseGrid({
   universes: Awaited<ReturnType<typeof loadUniverses>>;
 }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <DealIn variant="flip" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {universes.map((c) => (
         <div
           key={c.id}
@@ -98,6 +99,6 @@ export function UniverseGrid({
           </div>
         </div>
       ))}
-    </div>
+    </DealIn>
   );
 }

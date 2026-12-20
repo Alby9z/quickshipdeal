@@ -119,3 +119,52 @@
   .gift3d-float, .gift3d-shadow, .bauble { animation: none; }
   .tilt-3d:hover { transform: none; }
 }
+
+/* ------------------------------------------------------------------ */
+/* Cartes qui arrivent en 3D au défilement (composant DealIn).          */
+/* L'état « caché » n'existe que si JavaScript tourne et que            */
+/* l'utilisateur n'a pas demandé à réduire les animations.             */
+/* ------------------------------------------------------------------ */
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .deal > * {
+    --dx: 0px; --ry: 0deg; --rz: 0deg; --rx: 52deg; --ty: 90px;
+    opacity: 0;
+    transform: perspective(1000px) translate3d(var(--dx), var(--ty), -140px) rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(var(--rz)) scale(0.82);
+    transform-origin: 50% 100%;
+    transition:
+      transform 0.95s cubic-bezier(0.2, 0.9, 0.25, 1.12) var(--deal-delay, 0ms),
+      opacity 0.5s ease-out var(--deal-delay, 0ms),
+      translate 0.3s ease, box-shadow 0.3s ease, border-color 0.2s ease;
+  }
+  /* Cartes produit : penchées et tournées « à l'envers », vers l'extérieur. */
+  .deal[data-deal="cards"] > [data-side="l"] { --dx: -60px; --ry: -68deg; --rz: -10deg; }
+  .deal[data-deal="cards"] > [data-side="r"] { --dx: 60px; --ry: 68deg; --rz: 10deg; }
+  .deal[data-deal="cards"] > [data-side="c"] { --rx: 70deg; --rz: 4deg; }
+  /* Cartes catégorie : retournées (on voit leur dos en miroir) puis remises à l'endroit. */
+  .deal[data-deal="flip"] > * { --rx: 18deg; --ty: 50px; --ry: 180deg; transform-origin: 50% 50%; }
+  .deal[data-deal="flip"] > [data-side="l"] { --ry: -180deg; --rz: -7deg; --dx: -30px; }
+  .deal[data-deal="flip"] > [data-side="r"] { --ry: 180deg; --rz: 7deg; --dx: 30px; }
+  .deal[data-deal="flip"] > * { transition-duration: 1.1s, 0.35s, 0.3s, 0.3s, 0.2s; }
+
+  .deal > .is-in { opacity: 1; transform: none; }
+  /* Une fois posée, la carte retrouve ses transitions normales (survol, etc.). */
+  .deal > .is-done { transition: revert-layer; }
+
+  /* Filet de sécurité : si le composant ne s'est jamais initialisé, on affiche tout. */
+  .deal:not([data-ready]) > * { animation: deal-failsafe 0.4s ease-out 2.5s forwards; }
+
+  /* Mobile : angles et distances plus doux, animation plus courte. */
+  @media (max-width: 640px) {
+    .deal > * { --rx: 38deg; --ty: 60px; }
+    .deal[data-deal="cards"] > [data-side="l"] { --dx: -24px; --ry: -45deg; --rz: -6deg; }
+    .deal[data-deal="cards"] > [data-side="r"] { --dx: 24px; --ry: 45deg; --rz: 6deg; }
+    .deal > * { transition-duration: 0.75s, 0.4s, 0.3s, 0.3s, 0.2s; }
+    .deal[data-deal="flip"] > * { transition-duration: 0.9s, 0.3s, 0.3s, 0.3s, 0.2s; }
+  }
+}
+@keyframes deal-failsafe { to { opacity: 1; transform: none; } }
+
+/* Après l'arrivée : légère inclinaison 3D au survol (souris, grand écran). */
+@media (hover: hover) and (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .deal[data-deal="cards"] > .is-done:hover { transform: perspective(900px) rotateX(4deg) rotateY(-5deg); }
+}

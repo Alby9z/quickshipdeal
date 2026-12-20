@@ -7,6 +7,7 @@ import { formatEuros } from "@/lib/money";
 import { Badge } from "@/components/ui/misc";
 import { AddToCartButton } from "./add-to-cart-button";
 import { customerReference } from "@/modules/catalog/public-reference";
+import { DealIn } from "./deal-in";
 
 export const AVAILABILITY_LABELS = {
   IN_STOCK: { label: "En stock", tone: "green" },
@@ -75,8 +76,8 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
 /** wide : pleine largeur (6 colonnes sur grand écran). narrow : à côté d'une colonne de filtres. */
 export function ProductGrid({ products, itemClassName, layout = "wide" }: { products: ProductCardData[]; itemClassName?: string; layout?: "wide" | "narrow" }) {
   return (
-    <div className={layout === "wide" ? "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6" : "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"}>
+    <DealIn className={layout === "wide" ? "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6" : "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4"}>
       {products.map((p, i) => (itemClassName ? <div key={p.id} className={itemClassName}><ProductCard product={p} priority={i < 4} /></div> : <ProductCard key={p.id} product={p} priority={i < 4} />))}
-    </div>
+    </DealIn>
   );
 }

@@ -5,6 +5,7 @@ import { ArrowRight, ImageOff, Tag } from "lucide-react";
 import type { ProductCardData } from "@/modules/catalog/repository";
 import { formatEuros } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
+import { DealIn } from "./deal-in";
 
 /**
  * Vitrine des offres de l'accueil : uniquement des réductions réelles en cours,
@@ -23,10 +24,10 @@ export function PromoShowcase({ products }: { products: ProductCardData[] }) {
         <Link href="/promotions" className="flex shrink-0 items-center gap-1 text-sm font-semibold text-electric-500 hover:underline">Toutes les offres <ArrowRight className="size-4" aria-hidden /></Link>
       </div>
       <div className="grid gap-4 lg:grid-cols-[1.1fr_1.9fr]">
-        <OfferCard product={hero!} large />
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
+        <DealIn variant="flip" className="grid"><OfferCard product={hero!} large /></DealIn>
+        <DealIn className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
           {rest.slice(0, 6).map((p) => <OfferCard key={p.id} product={p} />)}
-        </div>
+        </DealIn>
       </div>
       <p className="mt-3 text-xs text-muted">Prix barré : prix le plus bas pratiqué sur la boutique au cours des 30 jours précédant la réduction.</p>
     </section>
