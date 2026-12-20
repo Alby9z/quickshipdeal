@@ -33,6 +33,16 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "src/app/api/schedules/aliexpress-sync/route.ts": {
+      "regions": [
+        "fra1"
+      ],
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "schedules": {
@@ -50,6 +60,11 @@
       "schedule": "37 1-22/3 * * *",
       "timezone": "Europe/Paris",
       "function": "api/schedules/cj-enrichissement"
+    },
+    "aliexpress-sync-produits": {
+      "schedule": "27 * * * *",
+      "timezone": "Europe/Paris",
+      "function": "api/schedules/aliexpress-sync"
     }
   }
 }

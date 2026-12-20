@@ -7,6 +7,7 @@ import { getSetting } from "@/modules/settings/service";
 import { importCjProduct, uniqueSlug, usdToEurCents } from "./cj-import";
 import { CJ_SELECTION, type CjSelectionEntry } from "./cj-selection";
 import { frenchVariantLabel, hasForeignPlug } from "./variant-labels";
+import { MIN_MARGIN_CENTS, estimatedMarginCents, evaluateSupplierOffer, heaviestVariant } from "@/modules/pricing/supplier-margin";
 
 /**
  * Remplace les noms de variantes CJ (titre anglais complet) par « Couleur / Taille » en français,
@@ -36,9 +37,8 @@ export async function relabelVariants(productId: string) {
  *   et les frais Stripe est écarté (aucune marge négative).
  */
 
-const STRIPE_PERCENT_BPS = 150; // 1,5 % (cartes européennes)
-const STRIPE_FIXED_CENTS = 25;
-const MIN_MARGIN_CENTS = 100; // marge nette minimale visée après transport et frais de paiement
+// Moteur de marge commun à tous les fournisseurs (même formule pour CJ et AliExpress).
+export { MIN_MARGIN_CENTS, estimatedMarginCents, customerShippingCents, heaviestVariant } from "@/modules/pricing/supplier-margin";
 
 type Freight = { usdCents: number; logisticName: string; minDays: number | null; maxDays: number | null };
 
@@ -76,27 +76,8 @@ export async function recordFreight(productId: string, freightCents: number, met
   }
 }
 
-/**
- * Marge nette estimée (centimes) pour 1 article commandé seul :
- * (prix + frais de port payés par le client) HT − coût − transport CJ − frais de paiement.
- */
-export function estimatedMarginCents(priceTtcCents: number, vatBps: number, costCents: number, freightCents: number, customerShippingTtcCents = 0) {
-  const paid = priceTtcCents + customerShippingTtcCents;
-  const net = Math.round((paid * 10_000) / (10_000 + vatBps));
-  const stripe = Math.round((paid * STRIPE_PERCENT_BPS) / 10_000) + STRIPE_FIXED_CENTS;
-  return net - costCents - freightCents - stripe;
-}
 
-/** Frais de port payés par le client pour une commande d'un seul article (tarif France actif le moins cher). */
-export function customerShippingCents(rate: { priceCents: number; freeAboveCents: number | null } | null, priceTtcCents: number) {
-  if (!rate) return 0;
-  return rate.freeAboveCents != null && priceTtcCents >= rate.freeAboveCents ? 0 : rate.priceCents;
-}
 
-/** Variante la plus lourde (repli : la première) : c'est elle qui coûte le plus cher à expédier. */
-export function heaviestVariant<T extends { vid: string; weightGrams?: number | null }>(variants: T[]): T | undefined {
-  return [...variants].sort((a, b) => (b.weightGrams ?? 0) - (a.weightGrams ?? 0))[0];
-}
 
 export type CuratedOutcome =
   | { pid: string; status: "imported"; productId: string; name: string; category: string; priceCents: number; costCents: number; freightCents: number; logisticName?: string; marginCents: number; variants: number; images: number }
@@ -144,14 +125,14 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   const vat = applicableVatBps(tax.defaultVatRateBps, tax.vatMode);
   const rule = { type: supplier.marginRuleType, value: supplier.marginRuleValue };
   const freightCents = usdToEurCents(freight.usdCents, usdToEurRate);
-  const worst = detail.variants
-    .map((v) => usdToEurCents(v.priceUsdCents ?? detail.priceUsdCents ?? 0, usdToEurRate))
-    .map((cost) => ({ cost, price: priceFromMarginRule(cost, rule, vat) ?? 0 }))
-    .map((x) => ({ ...x, margin: estimatedMarginCents(x.price, vat, x.cost, freightCents) }))
-    .sort((a, b) => a.margin - b.margin)[0]!;
-  if (worst.margin < MIN_MARGIN_CENTS) {
-    return { pid: entry.pid, status: "skipped", reason: `marge insuffisante après transport (${(worst.margin / 100).toFixed(2)} €, transport ${(freightCents / 100).toFixed(2)} €)` };
-  }
+  const offer = evaluateSupplierOffer({
+    variantCostsCents: detail.variants.map((v) => usdToEurCents(v.priceUsdCents ?? detail.priceUsdCents ?? 0, usdToEurRate)),
+    freightCents,
+    rule,
+    vatBps: vat,
+  });
+  if (!offer.ok) return { pid: entry.pid, status: "skipped", reason: offer.reason };
+  const worst = offer.worst;
 
   detail = withStock(detail, await getCjStock(detail.pid));
   const inStock = detail.variants.some((v) => (v.inventory ?? 0) > 0);
@@ -175,7 +156,7 @@ export async function importCuratedEntry(supplierId: string, entry: CjSelectionE
   await recordFreight(product.id, freightCents, freight.logisticName);
   return {
     pid: entry.pid, status: "imported", productId: product.id, name: entry.name, category: entry.category,
-    priceCents: product.priceCents, costCents: product.costPriceCents ?? 0, freightCents, logisticName: freight.logisticName, marginCents: worst.margin, variants: r.variants, images: product._count.images,
+    priceCents: product.priceCents, costCents: product.costPriceCents ?? 0, freightCents, logisticName: freight.logisticName, marginCents: worst.marginCents, variants: r.variants, images: product._count.images,
   };
 }
 

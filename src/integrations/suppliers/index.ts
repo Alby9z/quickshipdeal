@@ -3,7 +3,7 @@ import { env } from "@/lib/env";
 import { type SupplierAdapter } from "./adapter";
 
 /** Passe à true uniquement quand l'intégration a été implémentée ET testée avec de vrais accès. */
-const IMPLEMENTED: Record<string, boolean> = { BIGBUY: false, CJDROPSHIPPING: true };
+const IMPLEMENTED: Record<string, boolean> = { BIGBUY: false, CJDROPSHIPPING: true, ALIEXPRESS: true };
 
 const none = { catalog: false, prices: false, stock: false, orders: false, orderStatus: false };
 
@@ -41,9 +41,22 @@ const cj: SupplierAdapter = {
   capabilities: () => ({ ...none, categories: true, prices: true, stock: true }),
 };
 
+/**
+ * AliExpress Dropshipping — API officielle (voir src/integrations/aliexpress).
+ * Configuré dès que ALIEXPRESS_APP_KEY et ALIEXPRESS_APP_SECRET sont renseignées ; le compte acheteur
+ * est ensuite autorisé par OAuth depuis la fiche fournisseur (jeton chiffré en base).
+ * Import, synchronisation et commandes : src/modules/suppliers/aliexpress*.ts.
+ */
+const aliexpress: SupplierAdapter = {
+  key: "ALIEXPRESS",
+  label: "AliExpress Dropshipping",
+  configured: () => IMPLEMENTED.ALIEXPRESS === true && Boolean(env().ALIEXPRESS_APP_KEY && env().ALIEXPRESS_APP_SECRET),
+  capabilities: () => ({ ...none, catalog: true, categories: true, prices: true, stock: true, orders: true }),
+};
+
 const other: SupplierAdapter = { key: "OTHER_API", label: "Autre API", configured: () => false, capabilities: () => none };
 
-const ADAPTERS: Record<SupplierType, SupplierAdapter> = { MANUAL: manual, BIGBUY: bigbuy, CJDROPSHIPPING: cj, OTHER_API: other };
+const ADAPTERS: Record<SupplierType, SupplierAdapter> = { MANUAL: manual, BIGBUY: bigbuy, CJDROPSHIPPING: cj, ALIEXPRESS: aliexpress, OTHER_API: other };
 
 export function supplierAdapter(type: SupplierType): SupplierAdapter {
   return ADAPTERS[type];

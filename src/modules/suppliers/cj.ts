@@ -47,6 +47,11 @@ export async function importCjCategories(supplierId: string) {
 /** Enregistre les correspondances catégorie CJ → catégorie boutique (null = aucune). */
 export async function saveCjCategoryMapping(supplierId: string, entries: { mapId: string; categoryId: string | null }[]) {
   await requireCjSupplier(supplierId);
+  return saveCategoryMapping(supplierId, entries);
+}
+
+/** Correspondances catégorie fournisseur → catégorie boutique, commun à tous les fournisseurs (filtré par supplierId). */
+export async function saveCategoryMapping(supplierId: string, entries: { mapId: string; categoryId: string | null }[]) {
   const ids = entries.map((e) => e.categoryId).filter((v): v is string => Boolean(v));
   const valid = new Set((await db.category.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((c) => c.id));
   await db.$transaction(

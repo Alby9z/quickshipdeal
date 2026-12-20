@@ -1,5 +1,5 @@
 import "server-only";
-import type { AvailabilityStatus, Prisma, Supplier, SupplierProduct } from "@prisma/client";
+import type { Prisma, Supplier } from "@prisma/client";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getCjProduct, type CjProductDetail } from "@/integrations/cj/catalog";
@@ -7,8 +7,8 @@ import { CjApiError } from "@/integrations/cj/client";
 import { supplierAdapter } from "@/integrations/suppliers";
 import { notifyAdmins } from "@/modules/audit/service";
 import { getSetting } from "@/modules/settings/service";
-import { availabilityFromStock, usdToEurCents } from "./cj-import";
-import { updateLinkedProduct } from "./service";
+import { usdToEurCents } from "./cj-import";
+import { applySupplierSnapshot, markRemovedAtSupplier } from "./supplier-sync-core";
 
 /**
  * Synchronisation des produits CJ déjà importés : prix d'achat (convertis en euros) et stock,
@@ -19,11 +19,7 @@ import { updateLinkedProduct } from "./service";
  */
 export const CJ_SYNC_KIND = "cj_products";
 
-/** Ordre de « meilleure » disponibilité, pour résumer les variantes au niveau du produit. */
-const RANK: Record<AvailabilityStatus, number> = { IN_STOCK: 4, LOW_STOCK: 3, ON_ORDER: 2, OUT_OF_STOCK: 1, DISCONTINUED: 0 };
-export function bestAvailability(list: AvailabilityStatus[]): AvailabilityStatus {
-  return list.reduce<AvailabilityStatus>((best, a) => (RANK[a] > RANK[best] ? a : best), "DISCONTINUED");
-}
+export { bestAvailability } from "./supplier-sync-core";
 
 export type CjSyncOptions = {
   /** Nombre maximal de produits CJ interrogés (1 requête/seconde). */
@@ -71,15 +67,8 @@ export function isRemovedAtCj(message: string) {
   return /(not exist|does ?n[o']t exist|no longer|removed|off[- ]?(the[- ]?)?shel|delisted|discontinued|product.{0,20}not found|invalid pid|下架)/i.test(message);
 }
 
-async function markRemovedAtCj(supplierId: string, pid: string) {
-  const links = await db.supplierProduct.findMany({ where: { supplierId, externalProductId: pid, productId: { not: null } }, select: { id: true, productId: true } });
-  await db.supplierProduct.updateMany({ where: { id: { in: links.map((l) => l.id) } }, data: { availability: "DISCONTINUED", lastSyncedAt: new Date() } });
-  const ids = [...new Set(links.map((l) => l.productId!))];
-  if (!ids.length) return 0;
-  await db.productVariant.updateMany({ where: { productId: { in: ids } }, data: { availability: "DISCONTINUED" } });
-  const r = await db.product.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { availability: "DISCONTINUED", status: "DRAFT" } });
-  return r.count;
-}
+/** Produit retiré chez CJ : cœur commun (retiré de la vente, jamais supprimé). */
+const markRemovedAtCj = markRemovedAtSupplier;
 
 export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncResult> {
   const { limit = 200, budgetMs = 240_000, minIntervalMs = 0, triggeredById, fetchProduct = getCjProduct, retryDelayMs = 3_000 } = opts;
@@ -165,97 +154,20 @@ export function isRateOnlyChange(oldCents: number, newCents: number, previousRat
   return Math.abs(Math.round((oldCents * rate) / previousRate) - newCents) <= 2;
 }
 
-/** Recopie l'état d'un produit CJ sur ses références fournisseur, ses variantes et le produit boutique. */
+/** Recopie l'état d'un produit CJ sur ses références fournisseur, ses variantes et le produit boutique (cœur commun). */
 export async function applyCjProduct(tx: Prisma.TransactionClient, supplier: Supplier, pid: string, cj: CjProductDetail, rate: number, previousRate: number | null = null) {
-  const links = await tx.supplierProduct.findMany({ where: { supplierId: supplier.id, externalProductId: pid, productId: { not: null } } });
   const cost = (usd: number | null | undefined) => (usd == null ? null : usdToEurCents(usd, rate));
   const byVid = new Map(cj.variants.map((v) => [v.vid, v]));
   const bySku = new Map(cj.variants.map((v) => [v.sku, v]));
-  let updated = 0, priceChanges = 0;
-  const missing: string[] = [];
-
-  // État CJ de chaque référence liée.
-  const states = links.map((sp) => {
-    const v = (sp.externalId ? byVid.get(sp.externalId) : undefined) ?? bySku.get(sp.externalSku);
-    // Produit sans variante détaillée : le stock et le prix sont ceux du produit.
-    const single = !v && cj.variants.length === 0;
-    if (!v && !single) missing.push(sp.externalSku);
-    const stock = v ? v.inventory : single ? null : 0;
-    return {
-      sp,
-      costCents: v ? cost(v.priceUsdCents ?? cj.priceUsdCents) : single ? cost(cj.priceUsdCents) : null,
-      stock,
-      availability: v || single ? availabilityFromStock(stock) : ("DISCONTINUED" as AvailabilityStatus),
-    };
+  return applySupplierSnapshot(tx, supplier, pid, {
+    resolve: (sp) => {
+      const v = (sp.externalId ? byVid.get(sp.externalId) : undefined) ?? bySku.get(sp.externalSku);
+      if (v) return { costCents: cost(v.priceUsdCents ?? cj.priceUsdCents), stock: v.inventory };
+      // Produit sans variante détaillée : le stock et le prix sont ceux du produit.
+      if (cj.variants.length === 0) return { costCents: cost(cj.priceUsdCents), stock: null };
+      return null;
+    },
+    productCostCents: cost(cj.priceUsdCents),
+    silentIf: (oldCents, newCents) => isRateOnlyChange(oldCents, newCents, previousRate, rate),
   });
-
-  for (const s of states) {
-    const changed = s.costCents != null && s.sp.costPriceCents != null && s.costCents !== s.sp.costPriceCents;
-    if (changed) priceChanges++;
-    await tx.supplierProduct.update({
-      where: { id: s.sp.id },
-      data: {
-        costPriceCents: s.costCents ?? undefined,
-        availability: s.availability,
-        stockQuantity: s.stock,
-        lastSyncedAt: new Date(),
-        ...(changed ? { lastPriceChangeAt: new Date() } : {}),
-      },
-    });
-    updated++;
-    // Historique du coût de CHAQUE référence fournisseur : le coût de la variante ou du produit
-    // peut ne pas bouger (référence non liée à une variante, autre variante moins chère...),
-    // mais un changement de prix chez CJ doit toujours laisser une trace.
-    if (s.costCents != null && s.costCents !== s.sp.costPriceCents) {
-      await tx.priceHistory.create({
-        data: {
-          productId: s.sp.productId!,
-          variantId: s.sp.variantId,
-          field: "supplierCostCents",
-          oldValueCents: s.sp.costPriceCents,
-          newValueCents: s.costCents,
-          source: "supplier_sync",
-          reason: `Synchro ${supplier.name} · ${s.sp.externalSku}`,
-        },
-      });
-    }
-  }
-
-  // Niveau produit : coût = prix CJ du produit (ou la variante la moins chère), disponibilité = meilleure variante.
-  const byProduct = new Map<string, typeof states>();
-  for (const s of states) byProduct.set(s.sp.productId!, [...(byProduct.get(s.sp.productId!) ?? []), s]);
-  for (const [productId, list] of byProduct) {
-    const variantCosts = list.map((s) => s.costCents).filter((c): c is number => c != null);
-    const productCost = cost(cj.priceUsdCents) ?? (variantCosts.length ? Math.min(...variantCosts) : null);
-    const product = await updateLinkedProduct(
-      tx,
-      supplier,
-      productId,
-      { costPriceCents: productCost, availability: bestAvailability(list.map((s) => s.availability)) },
-      { silentIf: (oldCents, newCents) => isRateOnlyChange(oldCents, newCents, previousRate, rate) },
-    );
-    if (!product) continue;
-    for (const s of list) if (s.sp.variantId) await applyVariant(tx, supplier, s.sp, s.costCents, s.availability, product);
-  }
-  return { updated, priceChanges, missing };
-}
-
-async function applyVariant(
-  tx: Prisma.TransactionClient,
-  supplier: Supplier,
-  sp: SupplierProduct,
-  costCents: number | null,
-  availability: AvailabilityStatus,
-  product: { id: string; priceCents: number; vatRateBps: number },
-) {
-  const variant = await tx.productVariant.findUnique({ where: { id: sp.variantId! } });
-  if (!variant) return;
-  const data: Prisma.ProductVariantUpdateInput = {};
-  if (variant.availability !== availability) data.availability = availability;
-  if (costCents != null && costCents !== variant.costPriceCents) {
-    data.costPriceCents = costCents;
-    await tx.priceHistory.create({ data: { productId: product.id, variantId: variant.id, field: "costPriceCents", oldValueCents: variant.costPriceCents, newValueCents: costCents, source: "supplier_sync", reason: `Synchro ${supplier.name}` } });
-    // Le prix de vente n'est jamais modifié par la synchronisation : seul le coût est recopié et historisé.
-  }
-  if (Object.keys(data).length) await tx.productVariant.update({ where: { id: variant.id }, data });
 }
