@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   openGraph: { type: "website", siteName: "QuickShipDeals", locale: "fr_FR", images: [OG_IMAGE] },
   twitter: { card: "summary_large_image", images: [OG_IMAGE.url] },
   icons: { icon: "/favicon.ico", apple: "/logo.png" },
+  // Balise de validation du site pour Google Merchant Center / Search Console (valeur fournie par Google).
+  ...(process.env.GOOGLE_SITE_VERIFICATION?.trim() ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION.trim() } } : {}),
   // En production, aucune balise robots globale : indexable par défaut. Sinon la page 404 recevait deux
   // balises contradictoires (« noindex » ajoutée par Next.js + « index, follow » héritée d'ici).
   ...(process.env.APP_ENV === "production" ? {} : { robots: { index: false, follow: false } }),
