@@ -1274,9 +1274,14 @@ model AuditLog {
   changes    Json?
   ipAddress  String?
   createdAt  DateTime @default(now())
+  // Corbeille du journal : une ligne « supprimée » reste en base (et reste lue par les calculs internes),
+  // elle est seulement masquée du journal jusqu'à restauration ou suppression définitive.
+  deletedAt   DateTime?
+  deletedById String?
 
   @@index([entityType, entityId])
   @@index([createdAt])
+  @@index([deletedAt])
 }
 
 model Notification {
