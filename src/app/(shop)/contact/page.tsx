@@ -6,7 +6,8 @@ import { getSetting } from "@/modules/settings/service";
 import { parseContactCategory } from "@/modules/support/categories";
 import { PageHeader } from "@/components/ui/misc";
 import { ContactForm } from "@/components/shop/contact-form";
-import { ArrowRight, Building2, CircleHelp, Mail, MapPin, Package, Phone, RotateCcw, Truck, UserRound } from "lucide-react";
+import { FlipShortcuts, type FlipShortcut } from "@/components/shop/flip-shortcuts";
+import { Building2, Mail, MapPin, Package, Phone, RotateCcw, Truck } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Contact et service client",
@@ -14,13 +15,6 @@ export const metadata: Metadata = {
   alternates: { canonical: "/contact" },
 };
 
-const SHORTCUTS = [
-  { href: "/suivi-commande", icon: Package, title: "Suivre ma commande", text: "Avec votre numéro de commande et votre e-mail, sans compte." },
-  { href: "/retours", icon: RotateCcw, title: "Retour ou rétractation", text: "Les étapes pour renvoyer un article et être remboursé." },
-  { href: "/livraison", icon: Truck, title: "Livraison", text: "Frais, délais et zones de livraison appliqués." },
-  { href: "/faq", icon: CircleHelp, title: "Questions fréquentes", text: "Les réponses aux questions les plus courantes." },
-  { href: "/compte/support", icon: UserRound, title: "Mes demandes", text: "Suivez vos échanges avec le service client depuis votre compte." },
-] as const;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ motif?: string }> }) {
   const [sp, b, store, rates] = await Promise.all([
@@ -32,6 +26,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   const address = b.contactAddress || b.registeredAddress;
   const legalName = b.legalName || b.tradeName;
   const rate = rates[0];
+  const shipping = rate
+    ? `France : ${formatEuros(rate.priceCents)}${rate.freeAboveCents != null ? `, offerte dès ${formatEuros(rate.freeAboveCents)}` : ""}`
+    : "Frais indiqués avant paiement";
+  const shortcuts: FlipShortcut[] = [
+    { href: "/suivi-commande", icon: "package", backIcon: "mapPinned", title: "Suivre ma commande", text: "Avec votre numéro de commande et votre e-mail, sans compte.", details: ["N° QSD-… dans l'e-mail de confirmation", "Sans compte, avec votre e-mail", "Transporteur et n° de suivi"] },
+    { href: "/retours", icon: "rotate", backIcon: "packageOpen", title: "Retour ou rétractation", text: "Les étapes pour renvoyer un article et être remboursé.", details: [`${store.returnWindowDays} jours après réception`, "Demande directement en ligne", "Adresse de retour envoyée"] },
+    { href: "/livraison", icon: "truck", backIcon: "clock", title: "Livraison", text: "Frais, délais et zones de livraison appliqués.", details: [shipping, "Délai indiqué sur chaque fiche", "N° de suivi dès l'expédition"] },
+    { href: "/faq", icon: "help", backIcon: "lightbulb", title: "Questions fréquentes", text: "Les réponses aux questions les plus courantes.", details: ["Paiement, livraison, retours", "Commande possible sans compte", "Réponses sans attendre"] },
+    { href: "/compte/support", icon: "user", backIcon: "messages", title: "Mes demandes", text: "Suivez vos échanges avec le service client depuis votre compte.", details: ["Une référence par demande", "Historique de vos échanges", "Accès depuis votre compte"] },
+  ];
 
   return (
     <>
@@ -39,17 +43,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
 
       <section className="container-page mt-10" aria-labelledby="contact-shortcuts">
         <h2 id="contact-shortcuts" className="text-sm font-semibold uppercase tracking-[0.15em] text-muted">Avant de nous écrire</h2>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {SHORTCUTS.map(({ href, icon: Icon, title, text }) => (
-            <li key={href}>
-              <Link href={href} className="group flex h-full flex-col rounded-2xl border border-line bg-white p-4 transition hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-md">
-                <span className="grid size-10 place-items-center rounded-xl bg-orange-100 text-orange-600"><Icon className="size-5" aria-hidden /></span>
-                <span className="mt-3 flex items-center gap-1 font-semibold text-night-900">{title}<ArrowRight className="size-4 opacity-0 transition group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden /></span>
-                <span className="mt-1 text-xs text-muted">{text}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <FlipShortcuts items={shortcuts} />
       </section>
 
       <div className="container-page mt-10 grid gap-8 lg:grid-cols-[1fr_340px]">
