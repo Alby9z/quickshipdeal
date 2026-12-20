@@ -14,6 +14,7 @@ import { ProductGrid } from "@/components/shop/product-card";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/shop/motion";
 import { DealIn } from "@/components/shop/deal-in";
+import { FlipSteps, type FlipStep } from "@/components/shop/flip-steps";
 import { UniverseCard } from "@/components/shop/universe-card";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
 import { PromoShowcase } from "@/components/shop/promo-showcase";
@@ -116,6 +117,33 @@ const TRUST_ITEMS = [
     alt: "Illustration des moyens de paiement et des prix",
   },
 ] as const;
+
+const STEPS: FlipStep[] = [
+  {
+    title: "Vous commandez",
+    text: "Paiement sécurisé, confirmation immédiate par e-mail.",
+    details: ["Paiement par carte via Stripe", "Commande avec ou sans compte", "Confirmation immédiate par e-mail"],
+    link: { href: "/faq", label: "Questions fréquentes" },
+  },
+  {
+    title: "Nous préparons",
+    text: "Votre commande est transmise à notre partenaire logistique.",
+    details: ["Confiée à notre logisticien", "Délai précisé sur chaque fiche", "Prix TTC, sans frais cachés"],
+    link: { href: "/livraison", label: "Délais et tarifs" },
+  },
+  {
+    title: "Le colis part",
+    text: "Vous recevez le transporteur et le numéro de suivi.",
+    details: ["E-mail dès l'expédition", "Transporteur et numéro de suivi", "Frais indiqués avant paiement"],
+    link: { href: "/suivi-commande", label: "Suivre une commande" },
+  },
+  {
+    title: "Vous recevez",
+    text: "Suivi en temps réel dans votre espace client.",
+    details: ["Suivi dans votre espace client", "14 jours pour changer d'avis", "Demande de retour en ligne"],
+    link: { href: "/retours", label: "Retours et rétractation" },
+  },
+];
 
 const FAQ = [
   [
@@ -347,37 +375,7 @@ export default async function HomePage() {
       )}
 
       <Section eyebrow="Comment ça marche" title="Livraison et suivi">
-        <ol className="grid gap-4 md:grid-cols-4">
-          {[
-            [
-              "Vous commandez",
-              "Paiement sécurisé, confirmation immédiate par e-mail.",
-            ],
-            [
-              "Nous préparons",
-              "Votre commande est transmise à notre partenaire logistique.",
-            ],
-            [
-              "Le colis part",
-              "Vous recevez le transporteur et le numéro de suivi.",
-            ],
-            [
-              "Vous recevez",
-              "Suivi en temps réel dans votre espace client.",
-            ],
-          ].map(([t, d], i) => (
-            <li
-              key={t}
-              className="relative rounded-2xl border border-[#1B2948] bg-[#080F25] p-5 shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
-            >
-              <span className="inline-block font-display text-4xl font-extrabold text-[#FF7900] [text-shadow:1px_2px_0px_#C85B00,2px_4px_6px_rgba(255,121,0,0.25)] transition-transform duration-300 hover:-translate-y-1">
-                0{i + 1}
-              </span>
-              <p className="mt-2 font-bold text-white">{t}</p>
-              <p className="mt-1 text-sm text-white/75">{d}</p>
-            </li>
-          ))}
-        </ol>
+        <FlipSteps steps={STEPS} />
 
         <p className="mt-4 text-sm text-muted">
           Les délais estimés sont indiqués sur chaque fiche produit.{" "}
