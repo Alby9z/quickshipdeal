@@ -95,22 +95,22 @@ export function ProductDetail({ productId, productName, images, axes, variants, 
 
       <section aria-label="Informations et achat" className="min-w-0">
         {header}
-        <div className="mt-6 rounded-2xl border border-line bg-surface/60 p-5 sm:p-6">
+        <div className="mt-6 rounded-2xl border border-white/10 bg-night-950 p-5 text-white shadow-card sm:p-6">
           <div className="flex flex-wrap items-end gap-x-3 gap-y-1" data-testid="product-price">
-            <p className="text-3xl font-extrabold tabular-nums text-night-900 sm:text-4xl">{formatEuros(offer.unitCents)}</p>
+            <p className="text-3xl font-extrabold tabular-nums text-white sm:text-4xl">{formatEuros(offer.unitCents)}</p>
             {offer.compareAtCents && (
               <>
-                <p className="pb-1 text-muted line-through tabular-nums">{formatEuros(offer.compareAtCents)}</p>
+                <p className="pb-1 text-white/50 line-through tabular-nums">{formatEuros(offer.compareAtCents)}</p>
                 {offer.discountPercent ? <Badge tone="orange" className="mb-1.5 bg-orange-500 text-white ring-0">−{offer.discountPercent} %</Badge> : null}
               </>
             )}
           </div>
-          <p className="mt-1 text-xs text-muted">{priceNote}</p>
+          <p className="mt-1 text-xs text-white/65">{priceNote}</p>
 
           <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" data-testid="product-stock">
             <Badge tone={AVAILABILITY[offer.availability].tone}>{AVAILABILITY[offer.availability].label}</Badge>
-            {offer.stockHint && <span className="font-medium text-amber-700">{offer.stockHint}</span>}
-            {leadTime && offer.available && <span className="flex items-center gap-1.5 text-muted"><Clock className="size-4" aria-hidden /> Livraison estimée : {leadTime}</span>}
+            {offer.stockHint && <span className="font-medium text-amber-300">{offer.stockHint}</span>}
+            {leadTime && offer.available && <span className="flex items-center gap-1.5 text-white/70"><Clock className="size-4" aria-hidden /> Livraison estimée : {leadTime}</span>}
           </div>
 
           {axes.length > 0 && (
@@ -123,7 +123,7 @@ export function ProductDetail({ productId, productName, images, axes, variants, 
 
           <PurchaseRow productId={productId} variantId={variant?.id ?? null} canBuy={canBuy} qty={qty} setQty={setQty} maxQty={offer.maxQty} inWishlist={inWishlist} />
           {variants.length > 0 && variant && !variant.available && (
-            <p className="mt-3 text-sm text-red-700" role="status">Cette variante est indisponible pour le moment : choisissez une autre option.</p>
+            <p className="mt-3 text-sm text-red-300" role="status">Cette variante est indisponible pour le moment : choisissez une autre option.</p>
           )}
         </div>
         {footer}
@@ -214,8 +214,8 @@ function OptionPicker({ axis, axisOrder, images, variants, selection, onPick }: 
   return (
     <fieldset>
       <legend className="mb-2 text-sm">
-        <span className="font-semibold text-night-900">{axis.label}</span>
-        {current && <span className="text-muted"> : <span className="font-medium text-night-900" data-testid={`selected-${axis.label}`}>{current.label}</span></span>}
+        <span className="font-semibold text-white">{axis.label}</span>
+        {current && <span className="text-white/60"> : <span className="font-medium text-white" data-testid={`selected-${axis.label}`}>{current.label}</span></span>}
       </legend>
       <div className="flex flex-wrap gap-2">
         {axis.values.map((val) => {
@@ -232,9 +232,9 @@ function OptionPicker({ axis, axisOrder, images, variants, selection, onPick }: 
               aria-label={soldout ? `${val.label} (indisponible)` : val.label}
               title={soldout ? `${val.label} : indisponible` : val.label}
               className={cn(
-                "relative inline-flex min-h-11 items-center gap-2 rounded-xl border bg-white text-sm font-medium transition",
+                "relative inline-flex min-h-11 items-center gap-2 rounded-xl border bg-white text-sm font-medium text-night-900 transition",
                 withImages ? "py-1 pl-1 pr-3" : "px-3.5 py-2",
-                selected ? "border-night-900 ring-2 ring-night-900/15" : "border-line hover:border-night-900/50",
+                selected ? "border-orange-500 ring-2 ring-orange-500/50" : "border-white/20 hover:border-orange-500/70",
                 soldout && "text-muted",
               )}
             >
@@ -262,12 +262,12 @@ function PurchaseRow({ productId, variantId, canBuy, qty, setQty, maxQty, inWish
   return (
     <div className="mt-6">
       <div className="flex flex-wrap items-stretch gap-3">
-        <div className="flex shrink-0 items-center rounded-xl border border-line bg-white" role="group" aria-label="Quantité">
+        <div className="flex shrink-0 items-center rounded-xl border border-white/20 bg-white text-night-900" role="group" aria-label="Quantité">
           <button type="button" className="grid size-11 place-items-center disabled:opacity-30" onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} aria-label="Diminuer la quantité"><Minus className="size-4" /></button>
           <span className="w-9 text-center font-semibold tabular-nums" aria-live="polite" data-testid="qty">{qty}</span>
           <button type="button" className="grid size-11 place-items-center disabled:opacity-30" onClick={() => setQty((q) => Math.min(max, q + 1))} disabled={qty >= max || !canBuy} aria-label="Augmenter la quantité"><Plus className="size-4" /></button>
         </div>
-        <AddToCartButton productId={productId} variantId={variantId} quantity={qty} disabled={!canBuy} className="order-last w-full sm:order-none sm:w-auto sm:flex-1" size="md" label="Ajouter au panier" />
+        <AddToCartButton productId={productId} variantId={variantId} quantity={qty} disabled={!canBuy} className="order-last w-full sm:order-none sm:w-auto sm:flex-1 [&>p]:text-red-300" size="md" label="Ajouter au panier" />
         <button
           type="button"
           aria-pressed={fav}
@@ -282,15 +282,15 @@ function PurchaseRow({ productId, variantId, canBuy, qty, setQty, maxQty, inWish
               setFavMsg({ text: r.data?.inWishlist ? "Ajouté à vos favoris." : "Retiré de vos favoris.", login: false });
             } else setFavMsg({ text: r.error, login: /connectez-vous/i.test(r.error) });
           }}
-          className="ml-auto grid size-11 shrink-0 place-items-center rounded-xl border border-line bg-white transition hover:bg-surface sm:ml-0"
+          className="ml-auto grid size-11 shrink-0 place-items-center rounded-xl border border-white/20 bg-white text-night-900 transition hover:bg-surface sm:ml-0"
         >
           <Heart className={cn("size-5 transition", fav && "fill-orange-500 text-orange-500")} />
         </button>
       </div>
       {favMsg && (
-        <p className="mt-2 text-xs text-muted" role="status">
+        <p className="mt-2 text-xs text-white/70" role="status">
           {favMsg.text}{" "}
-          {favMsg.login && <Link href="/connexion" className="font-semibold text-electric-500 underline">Se connecter</Link>}
+          {favMsg.login && <Link href="/connexion" className="font-semibold text-electric-300 underline">Se connecter</Link>}
         </p>
       )}
     </div>
