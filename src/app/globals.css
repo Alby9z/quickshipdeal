@@ -179,3 +179,9 @@
 @media (hover: hover) {
   .flip-card:hover .flip-inner { transform: rotateY(180deg); }
 }
+
+/* Icônes de réassurance : un tour 3D sur elles-mêmes (SpinIcon). */
+.spin-icon { perspective: 400px; }
+.spin-icon.is-spinning > * { animation: icon-spin 1s cubic-bezier(0.45, 0.05, 0.35, 1) var(--spin-delay, 0ms) both; }
+@keyframes icon-spin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin-icon.is-spinning > * { animation: none; } }
