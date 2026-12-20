@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { estimatedMarginCents } from "@/modules/suppliers/cj-curated-import";
+import { estimatedMarginCents } from "@/modules/pricing/supplier-margin";
 import { applicableVatBps } from "@/modules/pricing/pricing";
 import { getSetting } from "@/modules/settings/service";
 

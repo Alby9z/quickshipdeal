@@ -6,7 +6,11 @@
  * catégories, blog) : uniquement les CDN de CJdropshipping, plus le stockage S3 de la boutique s'il est configuré.
  * Fichier sans dépendance : il est importé par next.config.ts.
  */
-export const IMAGE_HOST_PATTERNS = ["cf.cjdropshipping.com", "oss-cf.cjdropshipping.com", "cj-product-center.oss-accelerate.aliyuncs.com"] as const;
+export const IMAGE_HOST_PATTERNS = [
+  "cf.cjdropshipping.com", "oss-cf.cjdropshipping.com", "cj-product-center.oss-accelerate.aliyuncs.com",
+  // AliExpress (deuxième fournisseur) : CDN officiels des photos produits.
+  "ae01.alicdn.com", "ae02.alicdn.com", "ae03.alicdn.com", "ae04.alicdn.com", "ae05.alicdn.com", "ae-pic-a1.aliexpress-media.com",
+] as const;
 
 export function s3ImageHost(publicUrl = process.env.S3_PUBLIC_URL): string | null {
   if (!publicUrl) return null;
@@ -31,4 +35,4 @@ export function isAllowedImageUrl(url: string, s3PublicUrl = process.env.S3_PUBL
   }
 }
 
-export const IMAGE_HOST_ERROR = `Image refusée : utilisez une image importée depuis CJdropshipping, le stockage de la boutique ou un fichier du site (domaines autorisés : ${IMAGE_HOST_PATTERNS.join(", ")}).`;
+export const IMAGE_HOST_ERROR = `Image refusée : utilisez une image importée depuis CJdropshipping ou AliExpress, le stockage de la boutique ou un fichier du site (domaines autorisés : ${IMAGE_HOST_PATTERNS.join(", ")}).`;

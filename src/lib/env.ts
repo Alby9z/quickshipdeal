@@ -44,6 +44,9 @@ const schema = z.object({
   BIGBUY_API_URL: optional,
   CJ_API_EMAIL: optional,
   CJ_API_KEY: optional,
+  // AliExpress Dropshipping API (Open Platform) : App Key (non secrète) et App Secret (secret, serveur uniquement).
+  ALIEXPRESS_APP_KEY: optional,
+  ALIEXPRESS_APP_SECRET: optional,
   TRACK17_API_KEY: optional,
   AFTERSHIP_API_KEY: optional,
   API_V1_TOKEN: optional,
@@ -83,6 +86,7 @@ export function integrationStatus() {
     redis: Boolean(e.REDIS_URL),
     bigbuy: Boolean(e.BIGBUY_API_KEY),
     cjdropshipping: Boolean(e.CJ_API_KEY), // CJ n'exige plus l'e-mail depuis l'API v2.0
+    aliexpress: Boolean(e.ALIEXPRESS_APP_KEY && e.ALIEXPRESS_APP_SECRET),
     track17: Boolean(e.TRACK17_API_KEY),
     aftership: Boolean(e.AFTERSHIP_API_KEY),
     apiV1: Boolean(e.API_V1_TOKEN),

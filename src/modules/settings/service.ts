@@ -101,6 +101,26 @@ export const cjSchema = z.object({
 export type CjSettings = z.infer<typeof cjSchema>;
 
 /**
+ * Réglages AliExpress Dropshipping (deuxième fournisseur). Prix en euros demandés à l'API : aucun taux à saisir.
+ * Les variantes expédiées hors des pays autorisés (par défaut : l'Union européenne) ne sont jamais importées.
+ */
+export const aliexpressSchema = z.object({
+  /** Pays d'expédition acceptés (codes ISO). Par défaut, l'UE seulement : livraison rapide, sans douane. */
+  allowedShipFrom: z.array(z.string().length(2)).default(["ES", "FR", "PL", "DE", "CZ", "IT", "BE", "NL", "PT", "AT", "HU", "SK", "SI"]),
+  /** Délai de livraison maximal accepté (jours) pour le transporteur retenu. */
+  maxDeliveryDays: z.number().int().min(2).max(40).default(12),
+  /**
+   * Transmission des commandes payées à AliExpress :
+   * - off (par défaut) : lignes « à transmettre manuellement », rien n'est commandé ;
+   * - live_unpaid : commande créée chez AliExpress SANS paiement (try_to_pay=false), à régler ensuite sur AliExpress.
+   */
+  orderMode: z.enum(["off", "live_unpaid"]).default("off"),
+  /** Synchronisation horaire des coûts et stocks des produits importés. */
+  syncEnabled: z.boolean().default(true),
+});
+export type AliExpressSettings = z.infer<typeof aliexpressSchema>;
+
+/**
  * Enrichissement du catalogue depuis CJ : mots-clés de recherche (anglais, langue du catalogue CJ)
  * par sous-catégorie de la boutique (slug), et nombre de produits visé par sous-catégorie.
  * Modifiable depuis l'administration : aucune modification de code nécessaire pour enrichir le catalogue.
@@ -175,7 +195,7 @@ export const seasonalSchema = z.object({
 });
 export type SeasonalSettings = z.infer<typeof seasonalSchema>;
 
-const schemas = { seasonal: seasonalSchema, privacy: privacySchema, newsletter: newsletterSchema, security: securitySchema, business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, catalog: catalogSchema } as const;
+const schemas = { seasonal: seasonalSchema, privacy: privacySchema, newsletter: newsletterSchema, security: securitySchema, business: businessSchema, tax: taxSchema, store: storeSchema, cj: cjSchema, aliexpress: aliexpressSchema, catalog: catalogSchema } as const;
 type Key = keyof typeof schemas;
 type Value<K extends Key> = z.infer<(typeof schemas)[K]>;
 

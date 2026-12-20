@@ -3,6 +3,8 @@ import type { AvailabilityStatus, Supplier } from "@prisma/client";
 import { db, type Tx } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { submitCjOrder } from "./cj-orders";
+import { submitAliExpressOrder } from "./aliexpress-orders";
+import { AliExpressApiError } from "@/integrations/aliexpress/client";
 import { CjApiError } from "@/integrations/cj/client";
 import { supplierAdapter, adapterStatus } from "@/integrations/suppliers";
 import type { SupplierCatalogItem } from "@/integrations/suppliers/adapter";
@@ -196,6 +198,42 @@ export async function placeSupplierOrders(orderId: string) {
       }
       logger.error({ orderId: order.id, code: (e as { code?: number }).code }, "Transmission CJ en échec");
       await notifyAdmins({ level: "error", type: "supplier_order_failed", title: `Commande ${order.number} : échec de la transmission à CJ`, body: (e as Error).message, link: `/admin/commandes/${order.id}` });
+    }
+  }
+  // AliExpress : une seule commande pour toutes les lignes AliExpress, uniquement si l'administrateur l'a activée
+  // (création SANS paiement). Même verrou anti-double transmission que pour CJ.
+  const aeItems = order.items.filter((i) => !i.supplierOrderRef && i.supplier?.type === "ALIEXPRESS" && i.supplier.isEnabled && !i.supplierStatus?.startsWith("AE_"));
+  const aeSupplier = aeItems[0]?.supplier;
+  if (aeSupplier && supplierAdapter("ALIEXPRESS").configured()) {
+    const AE_CLAIM = `AE_TRANSMISSION_EN_COURS ${randomUUID()}`;
+    const ids = aeItems.map((i) => i.id);
+    const aeClaimed = (await db.orderItem.updateMany({ where: { id: { in: ids }, supplierOrderRef: null, OR: [{ supplierStatus: null }, { NOT: { supplierStatus: { startsWith: "AE_" } } }] }, data: { supplierStatus: AE_CLAIM } })).count === ids.length;
+    const aeRelease = (status: string | null) => db.orderItem.updateMany({ where: { id: { in: ids }, supplierStatus: AE_CLAIM }, data: { supplierStatus: status } });
+    if (!aeClaimed) {
+      for (const id of ids) cjHandled.add(id); // une autre exécution les transmet déjà
+      await aeRelease(null);
+    } else {
+      try {
+        const res = await submitAliExpressOrder(aeSupplier, order, aeItems);
+        if (!res) await aeRelease(null);
+        else {
+          for (const id of ids) cjHandled.add(id);
+          await db.orderItem.updateMany({ where: { id: { in: ids } }, data: { supplierOrderRef: res.externalOrderId, supplierStatus: res.status } });
+          sent += ids.length;
+          await notifyAdmins({ level: "warning", type: "supplier_order_unpaid", title: `Commande ${order.number} créée chez AliExpress, à payer`, body: `Commande AliExpress ${res.externalOrderId} créée sans paiement : réglez-la sur AliExpress pour qu'elle soit expédiée.`, link: `/admin/commandes/${order.id}` });
+        }
+      } catch (e) {
+        // Refus explicite (code) : rien n'a été créé → transmission manuelle. Sans réponse : la commande a pu être
+        // créée, on ne retente jamais automatiquement (risque de doublon) → à vérifier sur AliExpress.
+        const refused = e instanceof AliExpressApiError && e.code !== undefined && !e.transient;
+        if (refused) await aeRelease(null);
+        else {
+          await aeRelease("AE_A_VERIFIER_SUR_ALIEXPRESS");
+          for (const id of ids) cjHandled.add(id);
+        }
+        logger.error({ orderId: order.id, code: (e as { code?: string }).code }, "Transmission AliExpress en échec");
+        await notifyAdmins({ level: "error", type: "supplier_order_failed", title: `Commande ${order.number} : échec de la transmission à AliExpress`, body: (e as Error).message, link: `/admin/commandes/${order.id}` });
+      }
     }
   }
   for (const item of order.items) {

@@ -9,7 +9,7 @@ export function SupplierFields({ s }: { s?: Supplier }) {
       <Field label="Nom *"><Input name="name" defaultValue={s?.name} required /></Field>
       <Field label="Type d'intégration">
         <Select name="type" defaultValue={s?.type ?? "MANUAL"}>
-          <option value="MANUAL">Manuel (commande passée à la main)</option><option value="BIGBUY">BigBuy (API)</option><option value="CJDROPSHIPPING">CJ Dropshipping (API)</option><option value="OTHER_API">Autre API</option>
+          <option value="MANUAL">Manuel (commande passée à la main)</option><option value="BIGBUY">BigBuy (API)</option><option value="CJDROPSHIPPING">CJ Dropshipping (API)</option><option value="ALIEXPRESS">AliExpress Dropshipping (API)</option><option value="OTHER_API">Autre API</option>
         </Select>
       </Field>
       <Field label="Contact"><Input name="contactName" defaultValue={s?.contactName ?? ""} /></Field>

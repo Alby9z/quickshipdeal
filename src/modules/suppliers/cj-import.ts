@@ -1,6 +1,6 @@
 import "server-only";
 import sanitizeHtml from "sanitize-html";
-import type { AvailabilityStatus, Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { slugify } from "@/lib/utils";
@@ -14,12 +14,8 @@ export function usdToEurCents(usdCents: number, rate: number) {
   return Math.round(usdCents * rate);
 }
 
-export function availabilityFromStock(qty: number | null): AvailabilityStatus {
-  if (qty == null) return "ON_ORDER";
-  if (qty <= 0) return "OUT_OF_STOCK";
-  if (qty <= 5) return "LOW_STOCK";
-  return "IN_STOCK";
-}
+import { availabilityFromStock } from "./stock";
+export { availabilityFromStock };
 
 /** Description CJ (HTML) → texte simple : balises retirées, paragraphes conservés, images ignorées. */
 export function cjDescriptionToText(html: string | null): string | null {
