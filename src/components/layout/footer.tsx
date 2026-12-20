@@ -7,6 +7,7 @@ import { NewsletterForm } from "@/components/shop/newsletter-form";
 import { CookieSettingsLink } from "./cookie-consent";
 import { getAcceptedPaymentMethods } from "@/modules/payments/accepted-methods";
 import { paymentMethodsLabel } from "@/modules/payments/label";
+import { SpinIcon } from "@/components/shop/spin-icon";
 
 const TRUST_ITEMS = [
   {
@@ -90,9 +91,9 @@ export async function Footer() {
         aria-label="Nos engagements et services"
       >
         <div className="container-page grid grid-cols-1 gap-6 py-8 sm:grid-cols-2 lg:grid-cols-4">
-          {trustItems.map((item) => (
+          {trustItems.map((item, i) => (
             <div key={item.title} className="flex items-start gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/5">
+              <SpinIcon delay={i * 150} className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/5">
                 <Image
                   src={`/icons/${item.image}`}
                   alt={item.alt}
@@ -100,7 +101,7 @@ export async function Footer() {
                   height={40}
                   className="size-10 object-contain"
                 />
-              </span>
+              </SpinIcon>
 
               <div>
                 <p className="text-sm font-semibold text-white">

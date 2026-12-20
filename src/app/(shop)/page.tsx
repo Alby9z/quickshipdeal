@@ -21,6 +21,7 @@ import { PromoShowcase } from "@/components/shop/promo-showcase";
 import { EmptyState } from "@/components/ui/misc";
 import { ChristmasHomeBanner, Snowfall } from "@/components/seasonal/christmas";
 import { getChristmas } from "@/modules/seasonal/service";
+import { SpinIcon } from "@/components/shop/spin-icon";
 
 export const revalidate = 60;
 
@@ -293,12 +294,12 @@ export default async function HomePage() {
         aria-label="Nos engagements et services"
       >
         <ul className="grid gap-px overflow-hidden rounded-b-2xl border border-t-0 border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
-          {TRUST_ITEMS.map((item) => (
+          {TRUST_ITEMS.map((item, i) => (
             <li
               key={item.title}
               className="flex items-start gap-3 bg-white p-5"
             >
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-100">
+              <SpinIcon delay={i * 150} className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-100">
                 <Image
                   src={`/icons/${item.image}`}
                   alt={item.alt}
@@ -306,7 +307,7 @@ export default async function HomePage() {
                   height={40}
                   className="size-10 object-contain"
                 />
-              </span>
+              </SpinIcon>
 
               <div>
                 <p className="text-sm font-bold text-night-900">
