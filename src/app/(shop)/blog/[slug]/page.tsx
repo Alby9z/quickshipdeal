@@ -1,3 +1,4 @@
+import { BLOG_COMPLEMENT, fitDescription, fitTitle, markdownToText } from "@/lib/seo-text";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { isAllowedImageUrl } from "@/lib/image-hosts";
@@ -20,8 +21,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const p = await load((await params).slug);
   if (!p) return {};
   return {
-    title: p.seo?.title ?? p.title,
-    description: p.seo?.description ?? p.excerpt ?? undefined,
+    title: fitTitle(p.seo?.title ?? p.title),
+    description: fitDescription(p.seo?.description ?? p.excerpt ?? markdownToText(p.content), BLOG_COMPLEMENT),
     alternates: { canonical: `/blog/${p.slug}` },
     robots: p.seo?.noIndex ? { index: false } : undefined,
     openGraph: { type: "article", title: p.title, description: p.excerpt ?? undefined, images: p.coverUrl ? [{ url: p.coverUrl, alt: p.coverAlt ?? "" }] : undefined, publishedTime: (p.publishAt ?? p.createdAt).toISOString(), modifiedTime: p.updatedAt.toISOString() },

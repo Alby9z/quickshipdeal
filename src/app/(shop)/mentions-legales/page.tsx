@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { getSetting } from "@/modules/settings/service";
 import { PageHeader } from "@/components/ui/misc";
 
-export const metadata: Metadata = { title: "Mentions légales", alternates: { canonical: "/mentions-legales" } };
+export const metadata: Metadata = pageMetadata({
+  title: "Mentions légales",
+  description: "Mentions légales de QuickShipDeals : éditeur du site, coordonnées, numéro de TVA intracommunautaire, hébergeur et informations sur la société.",
+  path: "/mentions-legales",
+});
 export const revalidate = 300;
 
 /** Mentions légales générées à partir des réglages : aucune information n'est inventée ; un champ vide est signalé. */

@@ -28,11 +28,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!p) return { title: "Produit introuvable" };
   const img = p.images[0];
   return {
-    title: p.seo?.title ?? fitTitle(p.name),
+    title: fitTitle(p.seo?.title ?? p.name),
     description: p.seo?.description ?? fitDescription(p.shortDescription, PRODUCT_COMPLEMENT),
     alternates: { canonical: `/produit/${p.slug}` },
     robots: p.seo?.noIndex ? { index: false, follow: true } : undefined,
-    openGraph: { title: p.name, description: p.shortDescription ?? undefined, images: img ? [{ url: img.url, alt: p.name }] : undefined, type: "website" },
+    openGraph: { title: p.name, description: p.seo?.description ?? p.shortDescription ?? undefined, url: `/produit/${p.slug}`, siteName: "QuickShipDeals", locale: "fr_FR", images: img ? [{ url: img.url, alt: p.name }] : undefined, type: "website" },
     twitter: { card: img ? "summary_large_image" : "summary" },
   };
 }

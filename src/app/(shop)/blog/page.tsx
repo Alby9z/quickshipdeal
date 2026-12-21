@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { redirect } from "next/navigation";
 import { Newspaper } from "lucide-react";
 import { listBlogCategories, listPosts } from "@/modules/blog/queries";
@@ -6,11 +7,11 @@ import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { BlogCategoryNav, Pagination, PostCard, ShopCta } from "@/components/blog/post-card";
 import { clampInt } from "@/lib/utils";
 
-export const metadata: Metadata = {
-  title: "Blog : conseils, guides d'achat et idées pratiques",
+export const metadata: Metadata = pageMetadata({
+  title: "Blog : guides d'achat et conseils pratiques",
   description: "Guides d'achat, conseils d'utilisation et idées pratiques autour des produits QuickShipDeals : animaux, maison, sport, voyage, accessoires du quotidien.",
-  alternates: { canonical: "/blog" },
-};
+  path: "/blog",
+});
 export const revalidate = 300;
 
 export default async function BlogPage({ searchParams }: { searchParams: Promise<{ page?: string; categorie?: string; tag?: string }> }) {

@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import Link from "next/link";
 import { ArrowRight, Layers, Sparkles, Tag, TrendingUp } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { loadUniverses } from "@/components/shop/universe-grid";
 
-export const metadata: Metadata = {
-  title: "Catalogue",
+export const metadata: Metadata = pageMetadata({
+  title: "Catalogue complet : tous nos univers",
   description: "Le catalogue complet QuickShipDeals : tous les univers et toutes les catégories, avec le nombre de produits disponibles.",
-  alternates: { canonical: "/catalogue" },
-};
+  path: "/catalogue",
+});
 export const revalidate = 300;
 
 const SHORTCUTS = [

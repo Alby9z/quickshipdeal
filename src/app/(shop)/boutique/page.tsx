@@ -1,10 +1,17 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
+import { SeoSection } from "@/components/shop/seo-section";
+import { SHOP_TEXT } from "@/modules/seo/page-content";
 import { CatalogView, type SearchParams } from "@/components/shop/catalog-view";
 import { PageHeader } from "@/components/ui/misc";
 import { UniverseGrid, loadUniverses } from "@/components/shop/universe-grid";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
 
-export const metadata: Metadata = { title: "Boutique", description: "Tous les produits QuickShipDeals : filtres par catégorie, prix et disponibilité.", alternates: { canonical: "/boutique" } };
+export const metadata: Metadata = pageMetadata({
+  title: "Boutique : tous nos produits en ligne",
+  description: "Tous les produits QuickShipDeals en un seul endroit : filtrez par catégorie, prix et disponibilité. Prix TTC, paiement sécurisé et livraison suivie.",
+  path: "/boutique",
+});
 
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const [params, universes] = await Promise.all([searchParams, loadUniverses()]);
@@ -20,6 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         </section>
       )}
       <CatalogView basePath="/boutique" searchParams={params} />
+      {showUniverses && <SeoSection id="a-propos-boutique">{SHOP_TEXT}</SeoSection>}
       <section className="container-page mt-16" aria-labelledby="nl-boutique">
         <div className="grid grid-cols-1 items-center gap-6 rounded-3xl border border-line bg-white p-6 shadow-card md:grid-cols-2 sm:p-8 [&>*]:min-w-0">
           <div>

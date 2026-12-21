@@ -1,3 +1,4 @@
+import { BLOG_COMPLEMENT, fitDescription, fitTitle } from "@/lib/seo-text";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -15,8 +16,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const c = await load((await params).slug);
   if (!c) return {};
   return {
-    title: `${c.name} : articles et conseils`,
-    description: c.description ?? `Tous nos articles ${c.name.toLowerCase()} : guides d'achat, conseils et idées pratiques.`,
+    title: fitTitle(`${c.name} : articles et conseils`),
+    description: fitDescription(c.description ?? `Tous nos articles ${c.name.toLowerCase()} : guides d'achat, conseils et idées pratiques.`, BLOG_COMPLEMENT),
     alternates: { canonical: `/blog/categorie/${c.slug}` },
   };
 }
