@@ -13,8 +13,10 @@ import { NEW_ARRIVALS_DAYS, SORTS, SORT_LABELS, one, pageWindow, parseCatalogPar
  * Catalogue filtrable : filtres et tri en paramètres d'URL (indexables, partageables, sans JS).
  * `lockedSort` : la page impose son ordre (ex. classement des ventes) et propose seulement les tris par prix.
  */
-export async function CatalogView({ basePath, searchParams, defaults = {}, hideCategoryFilter = false, hideNewFilter = false, emptyTitle, emptyText }: {
+export async function CatalogView({ basePath, searchParams, defaults = {}, hideCategoryFilter = false, hideNewFilter = false, emptyTitle, emptyText, heading = "Tous les produits" }: {
   basePath: string;
+  /** Titre H2 de la liste : garantit une hiérarchie H1 → H2 → H3 (cartes produit) sans niveau sauté. */
+  heading?: string;
   searchParams: SearchParams;
   defaults?: Partial<CatalogQuery>;
   hideCategoryFilter?: boolean;
@@ -105,7 +107,9 @@ export async function CatalogView({ basePath, searchParams, defaults = {}, hideC
       </aside>
       <div className="min-w-0">
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <p className="mr-2 text-sm text-muted" aria-live="polite">{result.total} produit{result.total > 1 ? "s" : ""}</p>
+          <h2 className="mr-2 text-base font-bold text-night-900">
+            {heading} <span className="text-sm font-normal text-muted" aria-live="polite">({result.total} produit{result.total > 1 ? "s" : ""})</span>
+          </h2>
           {chips.map((c) => (
             <Link key={c.label} href={c.href} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-semibold text-night-900 hover:border-orange-500" aria-label={`Retirer le filtre ${c.label}`}>
               {c.label} <X className="size-3" aria-hidden />

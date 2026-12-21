@@ -44,4 +44,21 @@ export function markdownToText(md: string): string {
 }
 
 export const PRODUCT_COMPLEMENT = "Paiement sécurisé, prix TTC et suivi de livraison sur QuickShipDeals.";
+export const BLOG_COMPLEMENT = "Guides d'achat et conseils pratiques par l'équipe QuickShipDeals.";
 export const CATEGORY_COMPLEMENT = "Sélection QuickShipDeals : paiement sécurisé, prix TTC et suivi de livraison.";
+
+/**
+ * Titre d'une catégorie : un nom très court (« Bijoux ») donne un titre trop pauvre dans Google.
+ * On complète avec une formule d'achat, en gardant le plus long titre qui tient en 60 caractères.
+ */
+export function categoryTitle(name: string): string | { absolute: string } {
+  const n = name.replace(/\s+/g, " ").trim();
+  if (n.length + BRAND_SUFFIX.length >= 40) return fitTitle(n);
+  const candidates = [
+    `${n} : achat en ligne et livraison suivie`,
+    `${n} : achat en ligne et livraison`,
+    `${n} : sélection et achat en ligne`,
+    `${n} en ligne`,
+  ].filter((c): c is string => !!c && c.length + BRAND_SUFFIX.length <= TITLE_MAX);
+  return candidates[0] ?? fitTitle(n);
+}

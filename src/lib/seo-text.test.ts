@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRAND_SUFFIX, clip, DESC_MAX, fitDescription, fitTitle, markdownToText, PRODUCT_COMPLEMENT, TITLE_MAX } from "./seo-text";
+import { BRAND_SUFFIX, categoryTitle, clip, DESC_MAX, fitDescription, fitTitle, markdownToText, PRODUCT_COMPLEMENT, TITLE_MAX } from "./seo-text";
 
 describe("fitTitle", () => {
   it("garde le suffixe de marque quand il tient dans 60 caractères", () => {
@@ -50,5 +50,18 @@ describe("markdownToText / clip", () => {
   });
   it("clip ne dépasse jamais la limite", () => {
     expect(clip("x ".repeat(200), 155).length).toBeLessThanOrEqual(155);
+  });
+});
+
+describe("categoryTitle", () => {
+  it("complète un nom de catégorie trop court sans dépasser 60 caractères", () => {
+    const t = categoryTitle("Bijoux");
+    expect(typeof t).toBe("string");
+    expect((t as string).startsWith("Bijoux")).toBe(true);
+    expect((t as string).length + BRAND_SUFFIX.length).toBeLessThanOrEqual(TITLE_MAX);
+    expect((t as string).length + BRAND_SUFFIX.length).toBeGreaterThanOrEqual(40);
+  });
+  it("garde tel quel un nom déjà assez long", () => {
+    expect(categoryTitle("Accessoires de sport et de musculation")).toBe("Accessoires de sport et de musculation");
   });
 });

@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
+import { SeoSection } from "@/components/shop/seo-section";
+import { BESTSELLERS_TEXT } from "@/modules/seo/page-content";
 import Link from "next/link";
 import { BarChart3 } from "lucide-react";
 import { CatalogView, type SearchParams } from "@/components/shop/catalog-view";
@@ -8,7 +11,11 @@ import { bestsellerRanking } from "@/modules/catalog/bestsellers";
 import { db } from "@/lib/db";
 import { productCardInclude, publicProductWhere, toCard } from "@/modules/catalog/repository";
 
-export const metadata: Metadata = { title: "Meilleures ventes", description: "Les produits les plus achetés sur QuickShipDeals, d'après les commandes réellement payées.", alternates: { canonical: "/meilleures-ventes" } };
+export const metadata: Metadata = pageMetadata({
+  title: "Meilleures ventes du moment",
+  description: "Les meilleures ventes QuickShipDeals : les produits les plus achetés, classés d'après les commandes réellement payées. Maison, high-tech, sport et plus.",
+  path: "/meilleures-ventes",
+});
 export const dynamic = "force-dynamic";
 
 /**
@@ -22,7 +29,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
     return (
       <>
         <PageHeader eyebrow="Popularité" title="Meilleures ventes" description={`Classement des quantités réellement achetées et payées ces ${ranking.days} derniers jours.`} />
-        <CatalogView basePath="/meilleures-ventes" searchParams={sp} defaults={{ sort: "ranking", ids: ranking.entries.map((e) => e.productId) }} hideNewFilter />
+        <CatalogView basePath="/meilleures-ventes" searchParams={sp} defaults={{ sort: "ranking", ids: ranking.entries.map((e) => e.productId) }} hideNewFilter heading="Le classement des ventes" />
+        <SeoSection id="a-propos-meilleures-ventes">{BESTSELLERS_TEXT}</SeoSection>
       </>
     );
   }
@@ -43,6 +51,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
           </section>
         )}
       </div>
+      <SeoSection id="a-propos-meilleures-ventes">{BESTSELLERS_TEXT}</SeoSection>
     </>
   );
 }

@@ -1,15 +1,23 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
+import { SeoSection } from "@/components/shop/seo-section";
+import { RETURNS_TEXT } from "@/modules/seo/page-content";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/misc";
 import { Button } from "@/components/ui/button";
 
-export const metadata: Metadata = { title: "Retours et remboursements", description: "Comment retourner un produit et être remboursé.", alternates: { canonical: "/retours" } };
+export const metadata: Metadata = pageMetadata({
+  title: "Retours et remboursements",
+  description: "Retours et remboursements QuickShipDeals : 14 jours pour changer d'avis, démarche en ligne étape par étape et remboursement sur votre moyen de paiement.",
+  path: "/retours",
+});
 
 export default function Page() {
   return (
     <>
       <PageHeader eyebrow="Aide" title="Retours et remboursements" description="14 jours après réception pour exercer votre droit de rétractation." />
       <div className="container-page mt-10 max-w-3xl">
+        <h2 className="mb-4 text-xl font-extrabold">Retourner un produit en 4 étapes</h2>
         <ol className="space-y-4">
           {[
             ["Faites votre demande", "Depuis votre espace client, rubrique Mes commandes, bouton « Demander un retour ». Sans compte, utilisez le formulaire de contact avec votre numéro de commande."],
@@ -28,6 +36,7 @@ export default function Page() {
           <Button asChild variant="outline"><Link href="/politique-de-retour">Politique de retour complète</Link></Button>
         </div>
       </div>
+      <SeoSection id="faq-retours">{RETURNS_TEXT}</SeoSection>
     </>
   );
 }

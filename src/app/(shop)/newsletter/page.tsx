@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { MailCheck, ShieldCheck, Tag, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/ui/misc";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
 import { getSetting } from "@/modules/settings/service";
 
-export const metadata: Metadata = { title: "Newsletter", description: "Nouveautés et promotions QuickShipDeals par e-mail, uniquement si vous le souhaitez.", alternates: { canonical: "/newsletter" } };
+export const metadata: Metadata = pageMetadata({
+  title: "Newsletter : nouveautés et promotions",
+  description: "Inscrivez-vous à la newsletter QuickShipDeals pour recevoir nouveautés, promotions et idées cadeaux par e-mail. Désinscription en un clic, à tout moment.",
+  path: "/newsletter",
+});
 
 export default async function Page() {
   const business = await getSetting("business");

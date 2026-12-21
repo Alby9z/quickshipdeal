@@ -1,4 +1,4 @@
-import { CATEGORY_COMPLEMENT, fitDescription, fitTitle } from "@/lib/seo-text";
+import { CATEGORY_COMPLEMENT, categoryTitle, fitDescription } from "@/lib/seo-text";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const c = await load((await params).slug);
   if (!c) return {};
   return {
-    title: c.seo?.title ?? fitTitle(c.name),
+    title: categoryTitle(c.seo?.title ?? c.name),
     description: c.seo?.description ?? fitDescription(c.description ?? `Produits de la catégorie ${c.name}.`, CATEGORY_COMPLEMENT),
     alternates: { canonical: `/categorie/${c.slug}` },
     robots: c.seo?.noIndex ? { index: false } : undefined,
@@ -75,7 +75,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       ) : (
         <SubcategoryNav current={c.slug} parent={c.parent ? { name: c.parent.name, slug: c.parent.slug } : null} items={c.parent ? c.parent.children : c.children} />
       )}
-      <CatalogView basePath={`/categorie/${c.slug}`} searchParams={await searchParams} defaults={{ category: c.slug }} hideCategoryFilter />
+      <CatalogView basePath={`/categorie/${c.slug}`} searchParams={await searchParams} defaults={{ category: c.slug }} hideCategoryFilter heading={`Produits ${c.name}`} />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { formatEuros } from "@/lib/money";
@@ -9,11 +10,11 @@ import { ContactForm } from "@/components/shop/contact-form";
 import { FlipShortcuts, type FlipShortcut } from "@/components/shop/flip-shortcuts";
 import { Building2, Mail, MapPin, Package, Phone, RotateCcw, Truck } from "lucide-react";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Contact et service client",
   description: "Contactez le service client QuickShipDeals : suivi de commande, livraison, retours, produits, paiement ou données personnelles.",
-  alternates: { canonical: "/contact" },
-};
+  path: "/contact",
+});
 
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ motif?: string }> }) {

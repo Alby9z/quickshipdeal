@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import Link from "next/link";
 import { ArrowRight, Gift, Snowflake, Truck } from "lucide-react";
 import { ProductGrid } from "@/components/shop/product-card";
@@ -9,11 +10,11 @@ import { daysUntilChristmas } from "@/modules/seasonal/christmas";
 import { getChristmas } from "@/modules/seasonal/service";
 import type { ProductCardData } from "@/modules/catalog/repository";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Idées cadeaux de Noël",
   description: "La sélection de Noël QuickShipDeals : décorations, coffrets et idées cadeaux par budget, avec paiement sécurisé et livraison suivie.",
-  alternates: { canonical: "/noel" },
-};
+  path: "/noel",
+});
 export const revalidate = 300;
 
 function Block({ id, eyebrow, title, text, products }: { id: string; eyebrow: string; title: string; text?: string; products: ProductCardData[] }) {
