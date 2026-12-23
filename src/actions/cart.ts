@@ -23,6 +23,38 @@ export async function addToCartAction(input: z.input<typeof addSchema>): Promise
   }
 }
 
+const selectionSchema = z.array(addSchema.pick({ productId: true, variantId: true })).min(1).max(24)
+  .refine((items) => new Set(items.map((item) => item.productId)).size === items.length, "Un produit figure plusieurs fois dans la sélection.");
+
+export async function addCartSelectionAction(input: z.input<typeof selectionSchema>): Promise<ActionResult<{ added: string[]; rejected: { productId: string; error: string }[]; limited: boolean }>> {
+  try {
+    const ip = clientIp(await headers());
+    const items = selectionSchema.parse(input);
+    const added: string[] = [];
+    const rejected: { productId: string; error: string }[] = [];
+    let limited = false;
+    // Traiter les lignes dans l'ordre pour partager le même panier, y compris au premier ajout d'un invité.
+    for (const [index, { productId, variantId }] of items.entries()) {
+      if (!(await rateLimit(`cart:${ip}`, 60, 60)).ok) {
+        const error = "Trop de requêtes, réessayez dans un instant.";
+        rejected.push(...items.slice(index).map((item) => ({ productId: item.productId, error })));
+        break;
+      }
+      try {
+        const result = await addToCart(productId, variantId ?? null, 1);
+        added.push(productId);
+        limited ||= result.limited;
+      } catch (error) {
+        rejected.push({ productId, error: toActionError(error).error });
+      }
+    }
+    if (added.length) revalidatePath("/", "layout");
+    return { ok: true, data: { added, rejected, limited } };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
 export async function updateCartItemAction(itemId: string, quantity: number): Promise<ActionResult> {
   try {
     await updateCartItem(z.string().min(1).parse(itemId), z.number().int().min(0).max(20).parse(quantity));

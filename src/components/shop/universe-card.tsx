@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { isAllowedImageUrl } from "@/lib/image-hosts";
 import { universeVisual, type UniverseIcon } from "@/modules/catalog/universe-visuals";
+import type { MouseEventHandler } from "react";
 
 const ICONS: Record<UniverseIcon, LucideIcon> = {
   paw: PawPrint,
@@ -35,18 +36,21 @@ export function UniverseCard({
   count,
   coverUrl,
   priority = false,
+  onClick,
 }: {
   slug: string;
   name: string;
   count: number;
   coverUrl: string | null;
   priority?: boolean;
+  onClick?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   const v = universeVisual(slug);
   const Icon = ICONS[v.icon];
   return (
     <Link
       href={`/categorie/${slug}`}
+      onClick={onClick}
       className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-card transition hover:-translate-y-0.5 hover:shadow-lift"
     >
       <div className={`relative aspect-[4/3] overflow-hidden lg:aspect-[16/10] bg-gradient-to-br ${v.fallback}`}>

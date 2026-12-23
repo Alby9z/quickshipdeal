@@ -2,26 +2,17 @@
 import type { Metadata } from "next";
 import { OG_IMAGE } from "@/modules/seo/og";
 import Link from "next/link";
-import Image from "next/image";
-import {
-  ArrowRight,
-  PackageSearch,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 import { siteUrl } from "@/lib/env";
 import { homeSections } from "@/modules/catalog/repository";
 import { ProductGrid } from "@/components/shop/product-card";
-import { Button } from "@/components/ui/button";
-import { Reveal } from "@/components/shop/motion";
-import { DealIn } from "@/components/shop/deal-in";
 import { FlipSteps, type FlipStep } from "@/components/shop/flip-steps";
-import { UniverseCard } from "@/components/shop/universe-card";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
 import { PromoShowcase } from "@/components/shop/promo-showcase";
-import { EmptyState } from "@/components/ui/misc";
-import { ChristmasHomeBanner, Snowfall } from "@/components/seasonal/christmas";
+import { ChristmasHomeBanner } from "@/components/seasonal/christmas";
 import { getChristmas } from "@/modules/seasonal/service";
-import { SpinIcon } from "@/components/shop/spin-icon";
+import { Storefront } from "@/components/shop/storefront/storefront";
 
 export const revalidate = 60;
 
@@ -52,72 +43,45 @@ export const metadata: Metadata = {
 };
 
 function Section({
+  id,
   title,
   eyebrow,
   href,
   children,
 }: {
+  id?: string;
   title: string;
   eyebrow: string;
   href?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="container-page mt-20">
-      <Reveal>
-        <div className="mb-6 flex items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-500">
-              {eyebrow}
-            </p>
-            <h2 className="mt-1 text-2xl font-extrabold sm:text-3xl">
-              {title}
-            </h2>
-          </div>
-
-          {href && (
-            <Link
-              href={href}
-              className="flex shrink-0 items-center gap-1 text-sm font-semibold text-electric-500 hover:underline"
-            >
-              Tout voir
-              <ArrowRight className="size-4" aria-hidden />
-            </Link>
-          )}
+    <section id={id} className="container-page mt-20 scroll-mt-42">
+      <div className="mb-6 flex items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-500">
+            {eyebrow}
+          </p>
+          <h2 className="mt-1 text-2xl font-extrabold sm:text-3xl">
+            {title}
+          </h2>
         </div>
-      </Reveal>
+
+        {href && (
+          <Link
+            href={href}
+            className="flex shrink-0 items-center gap-1 text-sm font-semibold text-electric-500 hover:underline"
+          >
+            Tout voir
+            <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        )}
+      </div>
 
       {children}
     </section>
   );
 }
-
-const TRUST_ITEMS = [
-  {
-    image: "security-shield.webp",
-    title: "Paiement sécurisé",
-    description: "Traité par Stripe, vos données bancaires restent chez Stripe",
-    alt: "Illustration du paiement sécurisé",
-  },
-  {
-    image: "delivery-truck.webp",
-    title: "Livraison suivie",
-    description: "Numéro de suivi transmis dès l'expédition",
-    alt: "Illustration du camion de livraison QuickShipDeals",
-  },
-  {
-    image: "return-14-days.webp",
-    title: "Rétractation 14 jours",
-    description: "Demande de retour directement en ligne",
-    alt: "Illustration du droit de rétractation de 14 jours",
-  },
-  {
-    image: "payment-card.webp",
-    title: "Prix TTC affichés",
-    description: "Frais de livraison indiqués avant paiement",
-    alt: "Illustration des moyens de paiement et des prix",
-  },
-] as const;
 
 const STEPS: FlipStep[] = [
   {
@@ -167,7 +131,6 @@ const FAQ = [
 
 export default async function HomePage() {
   const [s, christmas] = await Promise.all([homeSections(), getChristmas()]);
-  const empty = s.count === 0;
 
   const websiteJsonLd = {
     "@context": "https://schema.org",
@@ -193,189 +156,17 @@ export default async function HomePage() {
         }}
       />
 
-      <section
-        className="relative overflow-hidden bg-night-900 text-white"
-        aria-labelledby="home-title"
-      >
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <Image
-            src="/images/hero-background.webp"
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-center"
-          />
-        </div>
-
-        <div
-          className="pointer-events-none absolute inset-0 bg-night-900/45"
-          aria-hidden="true"
-        />
-
-        <div className="bg-grid absolute inset-0" aria-hidden />
-        {christmas.snow && <Snowfall />}
-        <div
-          className="absolute -left-40 top-10 size-[28rem] rounded-full bg-electric-500/25 blur-3xl"
-          aria-hidden
-        />
-        <div
-          className="absolute -right-20 bottom-0 size-80 rounded-full bg-orange-500/20 blur-3xl"
-          aria-hidden
-        />
-
-        <div className="container-page relative grid items-center gap-10 py-16 lg:grid-cols-2 lg:py-24">
-          <Reveal>
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/80">
-              <Image
-                src="/icons/shop-bag.webp"
-                alt="Sac de shopping QuickShipDeals"
-                width={22}
-                height={22}
-                className="size-[22px] object-contain"
-              />
-              Boutique en ligne · Livraison suivie
-            </p>
-
-            <h1
-              id="home-title"
-              className="mt-5 text-4xl font-extrabold leading-[1.05] text-white sm:text-5xl lg:text-6xl"
-            >
-              Les bonnes affaires,
-              <br />
-              <span className="bg-gradient-to-r from-orange-500 to-[#ffb37a] bg-clip-text text-transparent">
-                expédiées vite.
-              </span>
-            </h1>
-
-            <p className="mt-5 max-w-lg text-lg text-white/75">
-              QuickShipDeals sélectionne des produits du quotidien, de la
-              maison au high-tech, avec un paiement sécurisé et un suivi de
-              colis de bout en bout.
-            </p>
-
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg">
-                <Link href="/boutique">
-                  Découvrir la boutique
-                  <ArrowRight aria-hidden />
-                </Link>
-              </Button>
-
-              <Button
-                asChild
-                size="lg"
-                variant="outline"
-                className="border-white/20 bg-white/5 text-white hover:bg-white/10"
-              >
-                <Link href="/suivi-commande">Suivre une commande</Link>
-              </Button>
-            </div>
-          </Reveal>
-
-          <Reveal delay={0.1}>
-            <Image
-              src="/images/hero-quickshipdeals.gif"
-              alt="QuickShipDeals : boutique en ligne, produits, paiement sécurisé et livraison"
-              width={508}
-              height={336}
-              priority
-              unoptimized
-              className="h-auto w-full object-contain"
-            />
-          </Reveal>
-        </div>
-
-        <div className="route-line h-1" aria-hidden />
-      </section>
-
-      <section
-        className="container-page -mt-px"
-        aria-label="Nos engagements et services"
-      >
-        <ul className="grid gap-px overflow-hidden rounded-b-2xl border border-t-0 border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
-          {TRUST_ITEMS.map((item, i) => (
-            <li
-              key={item.title}
-              className="flex items-start gap-3 bg-white p-5"
-            >
-              <SpinIcon delay={i * 150} className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-100">
-                <Image
-                  src={`/icons/${item.image}`}
-                  alt={item.alt}
-                  width={40}
-                  height={40}
-                  className="size-10 object-contain"
-                />
-              </SpinIcon>
-
-              <div>
-                <p className="text-sm font-bold text-night-900">
-                  {item.title}
-                </p>
-                <p className="text-xs text-muted">{item.description}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Storefront catalog={s} snow={christmas.snow} />
 
       {christmas.active && <ChristmasHomeBanner snow={christmas.snow} />}
-
-      {s.categories.length > 0 && (
-        <Section eyebrow="Explorer" title="Catégories" href="/categories">
-          <DealIn variant="flip" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-            {s.categories.map((c) => (
-              <UniverseCard
-                key={c.id}
-                slug={c.slug}
-                name={c.name}
-                count={c._count.primaryProducts}
-                coverUrl={c.coverUrl}
-              />
-            ))}
-          </DealIn>
+      <PromoShowcase products={s.onSale} />
+      {s.popular.length > 0 && (
+        <Section eyebrow="Les plus commandés" title="Produits populaires" href="/meilleures-ventes">
+          <ProductGrid products={s.popular} />
         </Section>
       )}
 
-      {!empty && <PromoShowcase products={s.onSale} />}
-
-      {empty ? (
-        <section className="container-page mt-20">
-          <EmptyState
-            icon={<PackageSearch className="size-7" aria-hidden />}
-            title="Notre catalogue est en préparation"
-          >
-            Nous sélectionnons actuellement nos premiers produits et nos
-            partenaires logistiques. Inscrivez-vous à la newsletter pour être
-            informé(e) de l&apos;ouverture.
-          </EmptyState>
-        </section>
-      ) : (
-        <>
-          {s.latest.length > 0 && (
-            <Section
-              eyebrow="Fraîchement arrivés"
-              title="Nouveautés"
-              href="/nouveautes"
-            >
-              <ProductGrid products={s.latest} />
-            </Section>
-          )}
-
-          {s.popular.length > 0 && (
-            <Section
-              eyebrow="Les plus commandés"
-              title="Produits populaires"
-              href="/meilleures-ventes"
-            >
-              <ProductGrid products={s.popular} />
-            </Section>
-          )}
-        </>
-      )}
-
-      <Section eyebrow="Comment ça marche" title="Livraison et suivi">
+      <Section id="services" eyebrow="Comment ça marche" title="Livraison et suivi">
         <FlipSteps steps={STEPS} />
 
         <p className="mt-4 text-sm text-muted">

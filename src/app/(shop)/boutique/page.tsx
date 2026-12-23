@@ -3,9 +3,13 @@ import { pageMetadata } from "@/lib/page-metadata";
 import { SeoSection } from "@/components/shop/seo-section";
 import { SHOP_TEXT } from "@/modules/seo/page-content";
 import { CatalogView, type SearchParams } from "@/components/shop/catalog-view";
-import { PageHeader } from "@/components/ui/misc";
-import { UniverseGrid, loadUniverses } from "@/components/shop/universe-grid";
+import { loadUniverses } from "@/components/shop/universe-grid";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { ShopSearch } from "@/components/shop/storefront/search";
+import { CategoryShelf } from "@/components/shop/storefront/category-shelf";
+import styles from "@/components/shop/storefront/storefront.module.css";
 
 export const metadata: Metadata = pageMetadata({
   title: "Boutique : tous nos produits en ligne",
@@ -19,11 +23,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const showUniverses = universes.length > 0 && Object.keys(params).length === 0;
   return (
     <>
-      <PageHeader eyebrow="Catalogue" title="La boutique" description="Tous nos produits, mis à jour en temps réel." />
+      <header className="container-page">
+        <div className={styles.catalogHeader}>
+          <div>
+            <p className={styles.kicker}>Catalogue</p>
+            <h1>La boutique</h1>
+            <p className={styles.description}>Tous nos produits, mis à jour en temps réel.</p>
+            <ShopSearch id="recherche-catalogue" initial={typeof params.q === "string" ? params.q : undefined} />
+            <Link href="/#boutique" className={`${styles.textLink} mt-2`}>Explorer le parcours de la boutique <ArrowRight size={17} aria-hidden /></Link>
+          </div>
+        </div>
+      </header>
       {showUniverses && (
         <section className="container-page mt-10" aria-labelledby="univers">
-          <h2 id="univers" className="mb-4 text-xl font-extrabold">Nos univers</h2>
-          <UniverseGrid universes={universes} />
+          <div className={styles.sectionHeading}>
+            <h2 id="univers">Catégories</h2>
+            <Link href="/categories" className={styles.textLink}>Tous les rayons <ArrowRight size={17} aria-hidden /></Link>
+          </div>
+          <CategoryShelf categories={universes.map(({ slug, name, productCount, imageUrl }) => ({ slug, name, count: productCount, coverUrl: imageUrl }))} />
         </section>
       )}
       <CatalogView basePath="/boutique" searchParams={params} />

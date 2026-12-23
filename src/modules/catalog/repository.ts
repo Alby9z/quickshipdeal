@@ -247,8 +247,7 @@ export async function homeSections() {
   // Nombre de produits d'un univers = les siens + ceux de ses sous-catégories ; les univers vides ne sont pas proposés.
   const universes = categories
     .map(({ children, ...c }) => ({ ...c, _count: { primaryProducts: c._count.primaryProducts + children.reduce((n, x) => n + x._count.primaryProducts, 0) } }))
-    .filter((c) => c._count.primaryProducts > 0)
-    .slice(0, 8);
+    .filter((c) => c._count.primaryProducts > 0);
   // Photo de chaque carte : produit choisi à la main (s'il est toujours publié), sinon image de la catégorie.
   const picks = universes.map((c) => universeVisual(c.slug).productSlug).filter((x): x is string => Boolean(x));
   const covers = picks.length

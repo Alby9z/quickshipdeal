@@ -38,6 +38,7 @@ export async function AnnouncementTicker() {
     <div
       className={cn("relative text-white", christmas.active ? "bg-gradient-to-r from-[#a3121b] via-[#c81e28] to-[#0f6b3a]" : "bg-orange-500")}
       role="region"
+      data-shop-ticker
       aria-label="Informations et offres"
     >
       <div className="container-page flex h-9 items-center gap-2 overflow-hidden">

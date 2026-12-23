@@ -18,7 +18,7 @@ export const AVAILABILITY_LABELS = {
 } as const;
 
 /** Carte produit : toutes les données proviennent de la base (prix, avis, disponibilité). */
-export function ProductCard({ product, priority = false }: { product: ProductCardData; priority?: boolean }) {
+export function ProductCard({ product, priority = false, selection }: { product: ProductCardData; priority?: boolean; selection?: React.ReactNode }) {
   const avail = AVAILABILITY_LABELS[product.availability];
   const purchasable = product.availability !== "OUT_OF_STOCK" && product.availability !== "DISCONTINUED";
   return (
@@ -56,7 +56,7 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
           </div>
           <Badge tone={avail.tone} className="shrink-0 px-1.5 py-0 text-[10px] sm:text-[11px]">{avail.label}</Badge>
         </div>
-        <div className="flex items-center gap-1.5 pt-1">
+        {selection ?? <div className="flex items-center gap-1.5 pt-1">
           {product.hasVariants ? (
             <Link href={`/produit/${product.slug}`} aria-disabled={!purchasable} className="inline-flex h-8 min-w-0 flex-1 items-center whitespace-nowrap justify-center rounded-lg bg-night-900 px-2 text-xs font-semibold text-white hover:bg-electric-500">
               {purchasable ? <>Choisir<span className="sr-only"> une option</span></> : "Indisponible"}
@@ -67,7 +67,7 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
           <Link href={`/produit/${product.slug}`} aria-label="Voir le produit" title="Voir le produit" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-line text-night-900 hover:bg-surface">
             <Eye className="size-4" aria-hidden />
           </Link>
-        </div>
+        </div>}
       </div>
     </article>
   );
