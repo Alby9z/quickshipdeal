@@ -5,7 +5,8 @@ import { CONSENT_TTL, GA_MEASUREMENT_ID, analyticsLocation, parseConsent } from 
 type GAWindow = Window & {
   dataLayer?: unknown[];
   gtag?: (...args: unknown[]) => void;
-} & Record<`ga-disable-${string}`, boolean | undefined>;
+  "ga-disable-G-B5DVF5T085"?: boolean;
+};
 
 const DISABLE_KEY = `ga-disable-${GA_MEASUREMENT_ID}` as const;
 let initialized = false;
