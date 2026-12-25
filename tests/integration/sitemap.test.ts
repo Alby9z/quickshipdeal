@@ -33,7 +33,7 @@ describe("sitemap", () => {
     const good = await db.category.create({ data: { name: "Catégorie visible", slug: "categorie-visible" } });
     const hiddenProduct = await makeProduct();
     const publicProduct = await makeProduct();
-    await db.product.update({ where: { id: hiddenProduct.id }, data: { primaryCategoryId: hidden.id, seo: { create: { noIndex: true } } } });
+    await db.product.update({ where: { id: hiddenProduct.id }, data: { primaryCategory: { connect: { id: hidden.id } }, seo: { create: { noIndex: true } } } });
     await db.product.update({ where: { id: publicProduct.id }, data: { primaryCategoryId: good.id } });
     await db.blogPost.create({ data: { title: "Article noindex", slug: "article-noindex", content: "Contenu", status: "PUBLISHED", seo: { create: { noIndex: true } } } });
     await db.blogPost.create({ data: { title: "Article indexable", slug: "article-indexable", content: "Contenu", status: "PUBLISHED" } });
