@@ -47,6 +47,8 @@ export function syncShopAnalytics() {
   if (!initialized) {
     initialized = true;
     w.dataLayer = w.dataLayer || [];
+    // gtag.js attend un objet Arguments dans la file dataLayer (extrait officiel Google).
+    // eslint-disable-next-line prefer-rest-params
     w.gtag = function () { w.dataLayer?.push(arguments); };
     w.gtag("js", new Date());
     w.gtag("config", GA_MEASUREMENT_ID, {
