@@ -18,7 +18,7 @@ function context() {
 }
 
 function removeCookies() {
-  const names = document.cookie.split(";").map((part) => part.trim().split("=")[0]).filter((name) => name === "_ga" || name.startsWith("_ga_"));
+  const names = document.cookie.split(";").map((part) => part.trim().split("=")[0]).filter((name): name is string => Boolean(name && (name === "_ga" || name.startsWith("_ga_"))));
   for (const name of names) {
     for (const domain of ["", "; Domain=www.quickshipdeals.com", "; Domain=.quickshipdeals.com"]) {
       document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax${domain}`;
