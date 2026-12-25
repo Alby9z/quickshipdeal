@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Check, Loader2, ShoppingCart } from "lucide-react";
 import { addToCartAction } from "@/actions/cart";
+import { trackPublicItem } from "@/lib/shop-analytics";
 import { Button, type ButtonProps } from "@/components/ui/button";
 
 export function AddToCartButton({ productId, variantId, quantity = 1, disabled, className, buttonClassName, size, label = "Ajouter" }: { productId: string; variantId?: string | null; quantity?: number; disabled?: boolean; className?: string; buttonClassName?: string; size?: ButtonProps["size"]; label?: React.ReactNode }) {
@@ -18,6 +19,7 @@ export function AddToCartButton({ productId, variantId, quantity = 1, disabled, 
         onClick={() =>
           start(async () => {
             const r = await addToCartAction({ productId, variantId, quantity });
+            if (r.ok) trackPublicItem("add_to_cart", productId, quantity);
             setState(r.ok ? { ok: true, msg: r.message ?? "Ajouté" } : { ok: false, msg: r.error });
             setTimeout(() => setState(null), 2500);
           })

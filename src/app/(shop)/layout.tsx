@@ -5,6 +5,7 @@ import { Header } from "@/components/layout/header";
 import { AnnouncementTicker } from "@/components/layout/announcement-ticker";
 import { Footer } from "@/components/layout/footer";
 import { CookieConsent } from "@/components/layout/cookie-consent";
+import { ShopAnalytics } from "@/components/layout/shop-analytics";
 import { JsonLd, organizationJsonLd } from "@/modules/seo/jsonld";
 
 export default async function ShopLayout({ children }: { children: React.ReactNode }) {
@@ -16,6 +17,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
       <main id="contenu">{children}</main>
       <Footer />
       <CookieConsent />
+      <ShopAnalytics />
     </>
   );
 }
