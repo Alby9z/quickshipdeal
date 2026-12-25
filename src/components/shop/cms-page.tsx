@@ -1,5 +1,6 @@
 import { fitDescription, fitTitle, markdownToText } from "@/lib/seo-text";
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { notFound } from "next/navigation";
 import { FileClock } from "lucide-react";
 import { db } from "@/lib/db";
@@ -13,7 +14,7 @@ export async function cmsMetadata(key: string, path: string): Promise<Metadata> 
   if (!p) return {};
   // Sans description SEO saisie : début du contenu publié, coupé proprement (jamais de page sans meta description).
   const description = fitDescription(p.seo?.description ?? markdownToText(p.content), "Informations officielles de la boutique en ligne QuickShipDeals.");
-  return { title: fitTitle(p.seo?.title ?? p.title), description, alternates: { canonical: path }, robots: p.status !== "PUBLISHED" || p.seo?.noIndex ? { index: false } : undefined };
+  return { ...pageMetadata({ title: fitTitle(p.seo?.title ?? p.title), description, path }), robots: p.status !== "PUBLISHED" || p.seo?.noIndex ? { index: false } : undefined };
 }
 
 /** Page de contenu administrable. Non publiée : visible uniquement par l'équipe (aperçu). */

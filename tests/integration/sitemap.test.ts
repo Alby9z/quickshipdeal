@@ -23,7 +23,27 @@ describe("sitemap", () => {
     expect(urls).not.toContain("/categorie/cachee-test");
   });
 
-  it("n'inclut pas la page utilitaire de suivi de commande", async () => {
-    expect(await paths()).not.toContain("/suivi-commande");
+  it("inclut la newsletter publique mais pas les pages utilitaires sensibles", async () => {
+    const urls = await paths();
+    for (const path of ["/suivi-commande", "/commande", "/compte", "/newsletter/confirmation", "/newsletter/desinscription"]) expect(urls).not.toContain(path);
+    expect(urls).toContain("/newsletter");
+  });
+  it("respecte les noindex des catégories, articles, produits et pages CMS", async () => {
+    const hidden = await db.category.create({ data: { name: "Catégorie noindex", slug: "categorie-noindex", seo: { create: { noIndex: true } } } });
+    const good = await db.category.create({ data: { name: "Catégorie visible", slug: "categorie-visible" } });
+    const hiddenProduct = await makeProduct();
+    const publicProduct = await makeProduct();
+    await db.product.update({ where: { id: hiddenProduct.id }, data: { primaryCategoryId: hidden.id, seo: { create: { noIndex: true } } } });
+    await db.product.update({ where: { id: publicProduct.id }, data: { primaryCategoryId: good.id } });
+    await db.blogPost.create({ data: { title: "Article noindex", slug: "article-noindex", content: "Contenu", status: "PUBLISHED", seo: { create: { noIndex: true } } } });
+    await db.blogPost.create({ data: { title: "Article indexable", slug: "article-indexable", content: "Contenu", status: "PUBLISHED" } });
+    await db.blogPost.create({ data: { title: "Article futur", slug: "article-futur", content: "Contenu", status: "SCHEDULED", publishAt: new Date(Date.now() + 86_400_000) } });
+    await db.page.create({ data: { key: "about", title: "À propos", slug: "a-propos", content: "Contenu", status: "PUBLISHED", seo: { create: { noIndex: true } } } });
+    await db.page.create({ data: { key: "faq", title: "FAQ", slug: "faq", content: "Contenu", status: "PUBLISHED" } });
+    await db.page.create({ data: { key: "privacy", title: "Confidentialité", slug: "confidentialite", content: "Brouillon", status: "DRAFT" } });
+    const urls = await paths();
+    for (const path of ["/categorie/categorie-noindex", `/produit/${hiddenProduct.slug}`, "/blog/article-noindex", "/blog/article-futur", "/a-propos", "/confidentialite"]) expect(urls).not.toContain(path);
+    for (const path of ["/categorie/categorie-visible", `/produit/${publicProduct.slug}`, "/blog/article-indexable", "/faq"]) expect(urls).toContain(path);
+    expect(new Set(urls).size).toBe(urls.length);
   });
 });
