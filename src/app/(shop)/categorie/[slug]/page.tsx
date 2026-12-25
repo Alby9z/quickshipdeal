@@ -1,5 +1,6 @@
 import { CATEGORY_COMPLEMENT, categoryTitle, fitDescription } from "@/lib/seo-text";
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { CatalogView, type SearchParams } from "@/components/shop/catalog-view";
@@ -27,9 +28,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const c = await load((await params).slug);
   if (!c) return {};
   return {
-    title: categoryTitle(c.seo?.title ?? c.name),
-    description: c.seo?.description ?? fitDescription(c.description ?? `Produits de la catégorie ${c.name}.`, CATEGORY_COMPLEMENT),
-    alternates: { canonical: `/categorie/${c.slug}` },
+    ...pageMetadata({
+      title: categoryTitle(c.seo?.title ?? c.name),
+      description: fitDescription(c.seo?.description ?? c.description ?? `Produits de la catégorie ${c.name}.`, CATEGORY_COMPLEMENT),
+      path: `/categorie/${c.slug}`,
+      image: c.imageUrl ? { url: c.imageUrl, alt: c.name } : undefined,
+    }),
     robots: c.seo?.noIndex ? { index: false } : undefined,
   };
 }

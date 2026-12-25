@@ -1,6 +1,7 @@
 import { fitDescription, fitTitle, PRODUCT_COMPLEMENT } from "@/lib/seo-text";
 import Image from "next/image";
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Star } from "lucide-react";import { getApprovedReviews, getProductBySlug, getRelatedProducts } from "@/modules/catalog/repository";
@@ -28,12 +29,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!p) return { title: "Produit introuvable" };
   const img = p.images[0];
   return {
-    title: fitTitle(p.seo?.title ?? p.name),
-    description: p.seo?.description ?? fitDescription(p.shortDescription, PRODUCT_COMPLEMENT),
-    alternates: { canonical: `/produit/${p.slug}` },
+    ...pageMetadata({
+      title: fitTitle(p.seo?.title ?? p.name),
+      description: fitDescription(p.seo?.description ?? p.shortDescription, PRODUCT_COMPLEMENT),
+      path: `/produit/${p.slug}`,
+      image: img ? { url: img.url, alt: p.name } : undefined,
+    }),
     robots: p.seo?.noIndex ? { index: false, follow: true } : undefined,
-    openGraph: { title: p.name, description: p.seo?.description ?? p.shortDescription ?? undefined, url: `/produit/${p.slug}`, siteName: "QuickShipDeals", locale: "fr_FR", images: img ? [{ url: img.url, alt: p.name }] : undefined, type: "website" },
-    twitter: { card: img ? "summary_large_image" : "summary" },
   };
 }
 
