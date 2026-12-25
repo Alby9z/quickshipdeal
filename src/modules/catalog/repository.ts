@@ -4,7 +4,6 @@ import { db } from "@/lib/db";
 import { featuredPromotionIds } from "@/modules/promotions/service";
 import { effectivePrice, isPromotionLive, promoInputs, type EffectivePrice } from "@/modules/pricing/pricing";
 import { bestsellerRanking } from "./bestsellers";
-import { universeVisual } from "./universe-visuals";
 
 const now = () => new Date();
 
@@ -237,32 +236,10 @@ export async function homeSections() {
     // Meilleures ventes : uniquement des ventes payées réelles, et seulement s'il y en a assez.
     bestsellerRanking().then((r) => (r.enough ? listProducts({ ids: r.entries.map((e) => e.productId), sort: "ranking", perPage: 8 }).then((x) => x.items) : [])),
     homePromotions(),
-    db.category.findMany({
-      where: { isVisible: true, parentId: null },
-      orderBy: { position: "asc" },
-      include: { _count: { select: { primaryProducts: { where: publicProductWhere() } } }, children: { select: { _count: { select: { primaryProducts: { where: publicProductWhere() } } } } } },
-    }),
+    getNavCategories(),
     db.product.count({ where: publicProductWhere() }),
   ]);
-  // Nombre de produits d'un univers = les siens + ceux de ses sous-catégories ; les univers vides ne sont pas proposés.
-  const universes = categories
-    .map(({ children, ...c }) => ({ ...c, _count: { primaryProducts: c._count.primaryProducts + children.reduce((n, x) => n + x._count.primaryProducts, 0) } }))
-    .filter((c) => c._count.primaryProducts > 0)
-    .slice(0, 8);
-  // Photo de chaque carte : produit choisi à la main (s'il est toujours publié), sinon image de la catégorie.
-  const picks = universes.map((c) => universeVisual(c.slug).productSlug).filter((x): x is string => Boolean(x));
-  const covers = picks.length
-    ? await db.product.findMany({
-        where: { ...publicProductWhere(), slug: { in: picks } },
-        select: { slug: true, images: { orderBy: { position: "asc" }, take: 1, select: { url: true } } },
-      })
-    : [];
-  const coverBySlug = new Map(covers.map((p) => [p.slug, p.images[0]?.url ?? null]));
-  const withCovers = universes.map((c) => {
-    const pick = universeVisual(c.slug).productSlug;
-    return { ...c, coverUrl: (pick && coverBySlug.get(pick)) || c.imageUrl || null };
-  });
-  return { latest: latest.map(toCard), popular, onSale, categories: withCovers, count };
+  return { latest: latest.map(toCard), popular, onSale, categories, count };
 }
 
 /**

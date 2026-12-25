@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
+import { UniverseSymbol } from "@/components/flight/symbol";
 import { Eye, ImageOff, Star } from "lucide-react";
 import type { ProductCardData } from "@/modules/catalog/repository";
 import { formatEuros } from "@/lib/money";
@@ -22,12 +23,15 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
   const avail = AVAILABILITY_LABELS[product.availability];
   const purchasable = product.availability !== "OUT_OF_STOCK" && product.availability !== "DISCONTINUED";
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card transition duration-300 hover:-translate-y-0.5 hover:shadow-lift">
+    <article className="air-product group relative flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card transition duration-300 hover:-translate-y-0.5 hover:shadow-lift">
       <Link href={`/produit/${product.slug}`} className="relative block aspect-square overflow-hidden bg-surface" aria-label={product.name}>
         {product.image ? (
           <Image src={product.image.url} unoptimized={!isAllowedImageUrl(product.image.url)} alt={product.image.alt} fill sizes="(min-width:1280px) 17vw, (min-width:1024px) 20vw, (min-width:768px) 25vw, 50vw" className="object-cover transition duration-500 group-hover:scale-105" priority={priority} />
         ) : (
-          <div className="grid size-full place-items-center text-muted"><ImageOff aria-hidden /></div>
+          <div className="air-empty">
+            {product.category ? <UniverseSymbol slug={product.category.slug} /> : <ImageOff aria-hidden />}
+            <span>Photo indisponible</span>
+          </div>
         )}
         <div className="absolute left-1.5 top-1.5 flex flex-col gap-1 sm:left-2 sm:top-2">
           {product.price.onSale && product.price.discountPercent ? <Badge tone="orange" className="bg-orange-500 px-2 text-[10px] text-white ring-0 sm:text-xs">−{product.price.discountPercent} %</Badge> : null}

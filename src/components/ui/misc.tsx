@@ -35,16 +35,13 @@ export function Alert({ tone = "info", title, children, className }: { tone?: "i
 
 export function PageHeader({ eyebrow, title, description, children }: { eyebrow?: string; title: string; description?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="relative overflow-hidden bg-night-900 text-white">
-      <div className="bg-grid absolute inset-0" aria-hidden />
-      <div className="absolute -right-24 -top-24 size-72 rounded-full bg-electric-500/30 blur-3xl" aria-hidden />
+    <div className="air-heading relative overflow-hidden text-night-900">
       <div className="container-page relative py-12 sm:py-16">
         {eyebrow && <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-orange-500">{eyebrow}</p>}
-        <h1 className="max-w-3xl text-3xl font-extrabold text-white sm:text-4xl">{title}</h1>
-        {description && <div className="mt-3 max-w-2xl text-white/75">{description}</div>}
+        <h1 className="max-w-3xl text-3xl font-extrabold text-night-900 sm:text-4xl">{title}</h1>
+        {description && <div className="mt-3 max-w-2xl text-night-800">{description}</div>}
         {children}
       </div>
-      <div className="route-line h-1" aria-hidden />
     </div>
   );
 }

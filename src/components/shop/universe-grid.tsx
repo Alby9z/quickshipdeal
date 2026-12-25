@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
-import { ShoppingBag } from "lucide-react";
+import { UniverseSymbol } from "@/components/flight/symbol";
 import { db } from "@/lib/db";
 import { publicProductWhere } from "@/modules/catalog/repository";
 import { DealIn } from "./deal-in";
@@ -66,7 +66,7 @@ export function UniverseGrid({
                 className="object-cover transition duration-500 group-hover:scale-105"
               />
             ) : (
-              <ShoppingBag className="absolute inset-0 m-auto size-10 text-muted" />
+              <span className="absolute inset-0 grid place-items-center"><UniverseSymbol slug={c.slug}/></span>
             )}
           </Link>
           <div className="flex-1 p-6">

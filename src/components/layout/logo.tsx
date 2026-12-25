@@ -1,37 +1,25 @@
-
-import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-export function Logo({
-  dark = false,
-  className,
-}: {
-  dark?: boolean;
-  className?: string;
-}) {
+export function Logo({ dark = false, className }: { dark?: boolean; className?: string }) {
   return (
-    <Link
-      href="/"
-      className={cn("flex min-w-0 shrink items-center gap-2", className)}
-      aria-label="QuickShipDeals — accueil"
-    >
-      <Image
-        src="/logo.webp"
-        alt=""
-        width={44}
-        height={44}
-        className="size-9 shrink-0 rounded-xl bg-white object-contain p-0.5 sm:size-11"
-        priority
-      />
-
-      <span
-        className={cn(
-          "truncate font-display text-lg font-extrabold tracking-tight max-[399px]:hidden sm:text-xl",
-          dark ? "text-white" : "text-night-900"
-        )}
+    <Link href="/" className={cn("air-logo", dark && "air-inverse", className)} aria-label="QuickShipDeals — accueil">
+      <svg
+        viewBox="0 0 52 38"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
       >
-        Quick<span className="text-orange-500">Ship</span>Deals
+        <path d="M17 5h6l4 21h16M25 10h24l-5 10H26" />
+        <path stroke="#ff7819" d="M5 10h11M2 16h15M9 22h9" />
+        <circle cx="30" cy="33" r="2.9" fill="currentColor" stroke="none" />
+        <circle cx="42" cy="33" r="2.9" fill="currentColor" stroke="none" />
+      </svg>
+      <span>
+        QuickShip<b>Deals</b>
       </span>
     </Link>
   );

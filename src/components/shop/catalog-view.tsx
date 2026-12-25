@@ -2,7 +2,8 @@ import Link from "next/link";
 import { PackageSearch, SlidersHorizontal, X } from "lucide-react";
 import { getNavCategories, listProducts, type CatalogQuery } from "@/modules/catalog/repository";
 import { bestsellerRanking } from "@/modules/catalog/bestsellers";
-import { ProductGrid } from "./product-card";
+import { ProductCard } from "./product-card";
+import { Results } from "@/components/flight/results";
 import { EmptyState } from "@/components/ui/misc";
 import { formatEuros } from "@/lib/money";
 
@@ -94,7 +95,7 @@ export async function CatalogView({ basePath, searchParams, defaults = {}, hideC
   );
   const noFilter = !query.q && !query.category && chips.length === 0;
   return (
-    <div className="container-page mt-8 grid gap-6 lg:grid-cols-[260px_1fr] lg:gap-8">
+    <div className="container-page mt-8 grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-8">
       <aside>
         <details className="group rounded-2xl border border-line bg-white shadow-card lg:hidden">
           <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 font-bold text-night-900">
@@ -122,7 +123,9 @@ export async function CatalogView({ basePath, searchParams, defaults = {}, hideC
           </EmptyState>
         ) : (
           <>
-            <ProductGrid products={result.items} layout="narrow" />
+            <Results key={result.items.map(p=>p.id).join("/")}>
+              {result.items.map((p,i)=><ProductCard key={p.id} product={p} priority={i<4} />)}
+            </Results>
             {result.pages > 1 && (
               <nav className="mt-10 flex flex-wrap items-center justify-center gap-2" aria-label="Pagination">
                 {result.page > 1 && <Link rel="prev" href={`${basePath}${qs(searchParams, { page: String(result.page - 1) })}`} className="rounded-xl border border-line px-4 py-2 text-sm font-semibold hover:bg-surface">Précédent</Link>}

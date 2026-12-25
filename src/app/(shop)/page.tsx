@@ -1,27 +1,16 @@
-
 import type { Metadata } from "next";
 import { OG_IMAGE } from "@/modules/seo/og";
 import Link from "next/link";
-import Image from "next/image";
-import {
-  ArrowRight,
-  PackageSearch,
-} from "lucide-react";
-
+import { ArrowRight, ArrowUpRight, MapPin, Truck, ShoppingBag } from "lucide-react";
+import { DepthDeck, Shelf } from "@/components/flight/deck";
+import { UniverseSymbol } from "@/components/flight/symbol";
 import { siteUrl } from "@/lib/env";
-import { homeSections } from "@/modules/catalog/repository";
-import { ProductGrid } from "@/components/shop/product-card";
-import { Button } from "@/components/ui/button";
-import { Reveal } from "@/components/shop/motion";
-import { DealIn } from "@/components/shop/deal-in";
-import { FlipSteps, type FlipStep } from "@/components/shop/flip-steps";
-import { UniverseCard } from "@/components/shop/universe-card";
+import { homeSections, type ProductCardData } from "@/modules/catalog/repository";
+import { ProductCard } from "@/components/shop/product-card";
+import type { FlipStep } from "@/components/shop/flip-steps";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
-import { PromoShowcase } from "@/components/shop/promo-showcase";
-import { EmptyState } from "@/components/ui/misc";
 import { ChristmasHomeBanner, Snowfall } from "@/components/seasonal/christmas";
 import { getChristmas } from "@/modules/seasonal/service";
-import { SpinIcon } from "@/components/shop/spin-icon";
 
 export const revalidate = 60;
 
@@ -45,52 +34,10 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary",
     title: "QuickShipDeals – Votre boutique en ligne",
-    description:
-      "Produits du quotidien, maison et high-tech. Paiement sécurisé et suivi de livraison.",
+    description: "Produits du quotidien, maison et high-tech. Paiement sécurisé et suivi de livraison.",
     images: ["/logo.webp"],
   },
 };
-
-function Section({
-  title,
-  eyebrow,
-  href,
-  children,
-}: {
-  title: string;
-  eyebrow: string;
-  href?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="container-page mt-20">
-      <Reveal>
-        <div className="mb-6 flex items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-500">
-              {eyebrow}
-            </p>
-            <h2 className="mt-1 text-2xl font-extrabold sm:text-3xl">
-              {title}
-            </h2>
-          </div>
-
-          {href && (
-            <Link
-              href={href}
-              className="flex shrink-0 items-center gap-1 text-sm font-semibold text-electric-500 hover:underline"
-            >
-              Tout voir
-              <ArrowRight className="size-4" aria-hidden />
-            </Link>
-          )}
-        </div>
-      </Reveal>
-
-      {children}
-    </section>
-  );
-}
 
 const TRUST_ITEMS = [
   {
@@ -167,15 +114,13 @@ const FAQ = [
 
 export default async function HomePage() {
   const [s, christmas] = await Promise.all([homeSections(), getChristmas()]);
-  const empty = s.count === 0;
 
   const websiteJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: "QuickShipDeals",
     url: siteUrl(),
-    description:
-      "Boutique en ligne proposant des produits pour la maison, le quotidien et le high-tech.",
+    description: "Boutique en ligne proposant des produits pour la maison, le quotidien et le high-tech.",
     inLanguage: "fr-FR",
     potentialAction: {
       "@type": "SearchAction",
@@ -184,6 +129,179 @@ export default async function HomePage() {
     },
   };
 
+  const chapters = [
+    {
+      label: "Accueil",
+      content: (
+        <div className="flight-hero">
+          {christmas.snow && <Snowfall />}
+          <div className="flight-copy">
+            <p className="air-kicker">
+              <ShoppingBag size={15} aria-hidden /> {s.count ? "Boutique en ligne" : "Catalogue en préparation"}
+            </p>
+            <h1 id="home-title">
+              Les bonnes <br />
+              affaires, <br />
+              <em>expédiées vite.</em>
+            </h1>
+            <p className="air-intro">
+              {s.count
+                ? "De la maison au high-tech, découvrez notre sélection du quotidien. Paiement sécurisé et livraison suivie."
+                : "Notre catalogue est en préparation. Nous sélectionnons nos produits et partenaires logistiques. Inscrivez-vous à la newsletter pour être informé de l’ouverture."}
+            </p>
+            <div className="air-buttons">
+              <Link href="/boutique" className="air-cta">
+                Découvrir la boutique <ArrowRight size={20} aria-hidden />
+              </Link>
+              <Link href="/suivi-commande" className="air-follow">
+                <Truck size={19} aria-hidden /> Suivre un colis
+              </Link>
+            </div>
+          </div>
+          <div className="flight-visual" aria-hidden>
+            <svg className="air-path" viewBox="0 0 760 590" fill="none">
+              <path
+                d="M804 70C579 24 390 121 505 186C615 248 771 302 646 395C542 472 77 553 103 401C111 352 217 362 250 408C317 501 100 579 -33 522"
+                stroke="white"
+                strokeWidth="2"
+                strokeDasharray="8 10"
+                strokeLinecap="round"
+              />
+              <circle cx="640" cy="399" r="13" fill="#ffffff5c" />
+              <circle cx="640" cy="399" r="6" fill="#fff" />
+            </svg>
+            <MapPin className="air-pin" size={38} fill="#ff7715" stroke="white" strokeWidth={1.6} />
+            <div className="flight-drone" />
+          </div>
+        </div>
+      ),
+    },
+  ];
+  if (s.categories.length)
+    chapters.push({
+      label: "Catégories",
+      content: (
+        <div className="flight-content">
+          <Title title="Nos univers" href="/categories" action="Toutes les catégories" />
+          <div className="air-universes">
+            {s.categories.map((c) => (
+              <Link key={c.id} href={`/categorie/${c.slug}`}>
+                <UniverseSymbol slug={c.slug} />
+                <span>{c.name}</span>
+                <ArrowUpRight size={21} aria-hidden />
+              </Link>
+            ))}
+          </div>
+        </div>
+      ),
+    });
+  if (christmas.active)
+    chapters.push({
+      label: "Noël",
+      content: (
+        <div className="flight-content">
+          <ChristmasHomeBanner snow={christmas.snow} />
+        </div>
+      ),
+    });
+  function products(title: string, href: string, items: ProductCardData[]) {
+    if (!items.length) return;
+    chapters.push({
+      label: title,
+      content: (
+        <div className="flight-content">
+          <Title title={title} href={href} action="Tout voir" />
+          <Shelf>
+            {items.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </Shelf>
+          {href === "/promotions" && (
+            <p className="air-note">
+              Le prix barré correspond au prix le plus bas pratiqué sur la boutique au cours des 30 jours précédant la
+              réduction.
+            </p>
+          )}
+        </div>
+      ),
+    });
+  }
+  products("Promotions", "/promotions", s.onSale);
+  products("Nouveautés", "/nouveautes", s.latest);
+  products("Meilleures ventes", "/meilleures-ventes", s.popular);
+
+  chapters.push(
+    {
+      label: "Livraison et suivi",
+      content: (
+        <div className="flight-content">
+          <Title title="Livraison et suivi" href="/suivi-commande" action="Suivre un colis" />
+          <div className="air-steps">
+            {STEPS.map((s, i) => (
+              <details key={s.title} name="livraison">
+                <summary>
+                  <b>0{i + 1}</b>
+                  <span>
+                    {s.title}
+                    <small>{s.text}</small>
+                  </span>
+                </summary>
+                <ul>
+                  {s.details.map((d) => (
+                    <li key={d}>{d}</li>
+                  ))}
+                </ul>
+                <Link href={s.link.href}>{s.link.label} →</Link>
+              </details>
+            ))}
+          </div>
+          <p className="air-note">
+            Les délais estimés sont indiqués sur chaque fiche produit.{" "}
+            <Link href="/livraison">Notre politique de livraison</Link>
+          </p>
+        </div>
+      ),
+    },
+    {
+      label: "Questions fréquentes",
+      content: (
+        <div className="flight-content air-faq">
+          <Title title="Questions fréquentes" href="/faq" action="Toute la FAQ" />
+          {FAQ.map(([q, a]) => (
+            <details name="question" key={q}>
+              <summary>{q}</summary>
+              <p>{a}</p>
+            </details>
+          ))}
+          <p className="air-note">
+            Besoin d’aide ? <Link href="/contact">Contactez-nous</Link>
+          </p>
+        </div>
+      ),
+    },
+    {
+      label: "Newsletter",
+      content: (
+        <div className="flight-content">
+          <div className="air-mail">
+            <h2>Ne manquez aucune offre</h2>
+            <p>
+              Nouveautés et promotions, uniquement si vous le souhaitez. Double confirmation, désinscription en un clic.
+            </p>
+            <NewsletterForm dark source="accueil" />
+          </div>
+          <div className="air-trust">
+            {TRUST_ITEMS.map((x) => (
+              <div key={x.title}>
+                <b>{x.title}</b>
+                <small>{x.description}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+      ),
+    },
+  );
   return (
     <>
       <script
@@ -193,237 +311,24 @@ export default async function HomePage() {
         }}
       />
 
-      <section
-        className="relative overflow-hidden bg-night-900 text-white"
-        aria-labelledby="home-title"
-      >
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <Image
-            src="/images/hero-background.webp"
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-center"
-          />
-        </div>
-
-        <div
-          className="pointer-events-none absolute inset-0 bg-night-900/45"
-          aria-hidden="true"
-        />
-
-        <div className="bg-grid absolute inset-0" aria-hidden />
-        {christmas.snow && <Snowfall />}
-        <div
-          className="absolute -left-40 top-10 size-[28rem] rounded-full bg-electric-500/25 blur-3xl"
-          aria-hidden
-        />
-        <div
-          className="absolute -right-20 bottom-0 size-80 rounded-full bg-orange-500/20 blur-3xl"
-          aria-hidden
-        />
-
-        <div className="container-page relative grid items-center gap-10 py-16 lg:grid-cols-2 lg:py-24">
-          <Reveal>
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/80">
-              <Image
-                src="/icons/shop-bag.webp"
-                alt="Sac de shopping QuickShipDeals"
-                width={22}
-                height={22}
-                className="size-[22px] object-contain"
-              />
-              Boutique en ligne · Livraison suivie
-            </p>
-
-            <h1
-              id="home-title"
-              className="mt-5 text-4xl font-extrabold leading-[1.05] text-white sm:text-5xl lg:text-6xl"
-            >
-              Les bonnes affaires,
-              <br />
-              <span className="bg-gradient-to-r from-orange-500 to-[#ffb37a] bg-clip-text text-transparent">
-                expédiées vite.
-              </span>
-            </h1>
-
-            <p className="mt-5 max-w-lg text-lg text-white/75">
-              QuickShipDeals sélectionne des produits du quotidien, de la
-              maison au high-tech, avec un paiement sécurisé et un suivi de
-              colis de bout en bout.
-            </p>
-
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg">
-                <Link href="/boutique">
-                  Découvrir la boutique
-                  <ArrowRight aria-hidden />
-                </Link>
-              </Button>
-
-              <Button
-                asChild
-                size="lg"
-                variant="outline"
-                className="border-white/20 bg-white/5 text-white hover:bg-white/10"
-              >
-                <Link href="/suivi-commande">Suivre une commande</Link>
-              </Button>
-            </div>
-          </Reveal>
-
-          <Reveal delay={0.1}>
-            <Image
-              src="/images/hero-quickshipdeals.gif"
-              alt="QuickShipDeals : boutique en ligne, produits, paiement sécurisé et livraison"
-              width={508}
-              height={336}
-              priority
-              unoptimized
-              className="h-auto w-full object-contain"
-            />
-          </Reveal>
-        </div>
-
-        <div className="route-line h-1" aria-hidden />
-      </section>
-
-      <section
-        className="container-page -mt-px"
-        aria-label="Nos engagements et services"
-      >
-        <ul className="grid gap-px overflow-hidden rounded-b-2xl border border-t-0 border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
-          {TRUST_ITEMS.map((item, i) => (
-            <li
-              key={item.title}
-              className="flex items-start gap-3 bg-white p-5"
-            >
-              <SpinIcon delay={i * 150} className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-100">
-                <Image
-                  src={`/icons/${item.image}`}
-                  alt={item.alt}
-                  width={40}
-                  height={40}
-                  className="size-10 object-contain"
-                />
-              </SpinIcon>
-
-              <div>
-                <p className="text-sm font-bold text-night-900">
-                  {item.title}
-                </p>
-                <p className="text-xs text-muted">{item.description}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {christmas.active && <ChristmasHomeBanner snow={christmas.snow} />}
-
-      {s.categories.length > 0 && (
-        <Section eyebrow="Explorer" title="Catégories" href="/categories">
-          <DealIn variant="flip" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-            {s.categories.map((c) => (
-              <UniverseCard
-                key={c.id}
-                slug={c.slug}
-                name={c.name}
-                count={c._count.primaryProducts}
-                coverUrl={c.coverUrl}
-              />
-            ))}
-          </DealIn>
-        </Section>
-      )}
-
-      {!empty && <PromoShowcase products={s.onSale} />}
-
-      {empty ? (
-        <section className="container-page mt-20">
-          <EmptyState
-            icon={<PackageSearch className="size-7" aria-hidden />}
-            title="Notre catalogue est en préparation"
-          >
-            Nous sélectionnons actuellement nos premiers produits et nos
-            partenaires logistiques. Inscrivez-vous à la newsletter pour être
-            informé(e) de l&apos;ouverture.
-          </EmptyState>
-        </section>
-      ) : (
-        <>
-          {s.latest.length > 0 && (
-            <Section
-              eyebrow="Fraîchement arrivés"
-              title="Nouveautés"
-              href="/nouveautes"
-            >
-              <ProductGrid products={s.latest} />
-            </Section>
-          )}
-
-          {s.popular.length > 0 && (
-            <Section
-              eyebrow="Les plus commandés"
-              title="Produits populaires"
-              href="/meilleures-ventes"
-            >
-              <ProductGrid products={s.popular} />
-            </Section>
-          )}
-        </>
-      )}
-
-      <Section eyebrow="Comment ça marche" title="Livraison et suivi">
-        <FlipSteps steps={STEPS} />
-
-        <p className="mt-4 text-sm text-muted">
-          Les délais estimés sont indiqués sur chaque fiche produit.{" "}
-          <Link
-            href="/livraison"
-            className="font-semibold text-electric-500 hover:underline"
-          >
-            Notre politique de livraison
-          </Link>
-        </p>
-      </Section>
-
-      <Section eyebrow="Questions fréquentes" title="FAQ" href="/faq">
-        <div className="grid gap-3 md:grid-cols-2">
-          {FAQ.map(([q, a]) => (
-            <details
-              key={q}
-              className="group rounded-2xl border border-line bg-white p-5 open:shadow-card transition-colors duration-200 hover:border-[#F28A35]"
-            >
-              <summary className="cursor-pointer list-none font-semibold text-night-900 marker:hidden">
-                {q}
-              </summary>
-              <p className="mt-2 text-sm text-muted">{a}</p>
-            </details>
-          ))}
-        </div>
-      </Section>
-
-      <section className="container-page mt-20">
-        <div className="relative overflow-hidden rounded-3xl bg-night-900 p-6 text-white sm:p-12">
-          <div className="bg-grid absolute inset-0" aria-hidden />
-
-          <div className="relative grid grid-cols-1 items-center gap-8 md:grid-cols-2 [&>*]:min-w-0">
-            <div>
-              <h2 className="text-2xl font-extrabold text-white sm:text-3xl">
-                Ne manquez aucune offre
-              </h2>
-              <p className="mt-2 text-white/70">
-                Nouveautés et promotions, uniquement si vous le souhaitez.
-                Double confirmation, désinscription en un clic.
-              </p>
-            </div>
-
-            <NewsletterForm dark source="accueil" />
+      <DepthDeck labels={chapters.map((c) => c.label)}>
+        {chapters.map((c) => (
+          <div key={c.label} className="flight-inner">
+            {c.content}
           </div>
-        </div>
-      </section>
+        ))}
+      </DepthDeck>
     </>
+  );
+}
+
+function Title({ title, href, action }: { title: string; href: string; action: string }) {
+  return (
+    <div className="flight-title">
+      <h2>{title}</h2>
+      <Link href={href}>
+        {action} <ArrowRight size={17} aria-hidden />
+      </Link>
+    </div>
   );
 }

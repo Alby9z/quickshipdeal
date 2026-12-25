@@ -1,3 +1,6 @@
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/bricolage-grotesque";
+import "@/components/flight/flight.css";
 import { Header } from "@/components/layout/header";
 import { AnnouncementTicker } from "@/components/layout/announcement-ticker";
 import { Footer } from "@/components/layout/footer";

@@ -89,13 +89,13 @@ export function ProductDetail({ productId, productName, images, axes, variants, 
   };
 
   return (
-    <div className="container-page mt-6 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12">
+    <div className="air-detail container-page mt-6 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12">
       <ProductGallery images={images} active={active} onSelect={showImage} onOpen={() => setLightbox(true)} productName={productName} />
       {lightbox && <ImageLightbox images={images} index={active} onIndexChange={showImage} onClose={() => setLightbox(false)} />}
 
       <section aria-label="Informations et achat" className="min-w-0">
         {header}
-        <div className="mt-6 rounded-2xl border border-white/10 bg-night-950 p-5 text-white shadow-card sm:p-6">
+        <div className="air-offer mt-6 rounded-2xl border border-white/10 bg-night-950 p-5 text-white shadow-card sm:p-6">
           <div className="flex flex-wrap items-end gap-x-3 gap-y-1" data-testid="product-price">
             <p className="text-3xl font-extrabold tabular-nums text-white sm:text-4xl">{formatEuros(offer.unitCents)}</p>
             {offer.compareAtCents && (
@@ -151,12 +151,12 @@ function ProductGallery({ images, active, onSelect, onOpen, productName }: { ima
   if (!img) {
     return (
       <section aria-label="Images du produit">
-        <div className="grid aspect-square place-items-center rounded-3xl border border-line bg-surface text-muted"><ImageOff aria-hidden /><span className="sr-only">Pas de photo pour {productName}</span></div>
+        <div className="air-missing"><ImageOff aria-hidden /><span>Photo indisponible<span className="sr-only"> pour {productName}</span></span></div>
       </section>
     );
   }
   return (
-    <section aria-label="Images du produit" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+    <section aria-label="Images du produit" className="air-gallery min-w-0 lg:sticky lg:top-24 lg:self-start">
       <div className="group relative">
         <button
           type="button"

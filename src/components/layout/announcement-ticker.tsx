@@ -36,7 +36,7 @@ export async function AnnouncementTicker() {
   const single = items.length === 1;
   return (
     <div
-      className={cn("relative text-white", christmas.active ? "bg-gradient-to-r from-[#a3121b] via-[#c81e28] to-[#0f6b3a]" : "bg-orange-500")}
+      className={cn("air-news relative text-white", christmas.active ? "bg-gradient-to-r from-[#a3121b] via-[#c81e28] to-[#0f6b3a]" : "bg-orange-500")}
       role="region"
       aria-label="Informations et offres"
     >
