@@ -1,5 +1,6 @@
 import { BLOG_COMPLEMENT, fitDescription, fitTitle, markdownToText } from "@/lib/seo-text";
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import Image from "next/image";
 import { isAllowedImageUrl } from "@/lib/image-hosts";
 import Link from "next/link";
@@ -20,12 +21,16 @@ const load = (slug: string) => db.blogPost.findFirst({ where: { slug, ...publicP
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const p = await load((await params).slug);
   if (!p) return {};
-  return {
+  const meta = pageMetadata({
     title: fitTitle(p.seo?.title ?? p.title),
     description: fitDescription(p.seo?.description ?? p.excerpt ?? markdownToText(p.content), BLOG_COMPLEMENT),
-    alternates: { canonical: `/blog/${p.slug}` },
+    path: `/blog/${p.slug}`,
+    image: p.coverUrl ? { url: p.coverUrl, alt: p.coverAlt ?? p.title } : undefined,
+  });
+  return {
+    ...meta,
     robots: p.seo?.noIndex ? { index: false } : undefined,
-    openGraph: { type: "article", title: p.title, description: p.excerpt ?? undefined, images: p.coverUrl ? [{ url: p.coverUrl, alt: p.coverAlt ?? "" }] : undefined, publishedTime: (p.publishAt ?? p.createdAt).toISOString(), modifiedTime: p.updatedAt.toISOString() },
+    openGraph: { ...meta.openGraph, type: "article", publishedTime: (p.publishAt ?? p.createdAt).toISOString(), modifiedTime: p.updatedAt.toISOString() },
   };
 }
 

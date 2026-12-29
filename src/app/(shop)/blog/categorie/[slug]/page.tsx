@@ -1,5 +1,6 @@
 import { BLOG_COMPLEMENT, fitDescription, fitTitle } from "@/lib/seo-text";
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
@@ -15,11 +16,11 @@ const load = (slug: string) => db.blogCategory.findUnique({ where: { slug } });
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const c = await load((await params).slug);
   if (!c) return {};
-  return {
+  return pageMetadata({
     title: fitTitle(`${c.name} : articles et conseils`),
     description: fitDescription(c.description ?? `Tous nos articles ${c.name.toLowerCase()} : guides d'achat, conseils et idées pratiques.`, BLOG_COMPLEMENT),
-    alternates: { canonical: `/blog/categorie/${c.slug}` },
-  };
+    path: `/blog/categorie/${c.slug}`,
+  });
 }
 
 export default async function BlogCategoryPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ page?: string }> }) {
