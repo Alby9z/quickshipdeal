@@ -189,7 +189,6 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               ["Disponibilité", avail.label],
               ["Délai de livraison estimé", lead],
               ["Pays d'origine", p.originCountry ? (COUNTRY[p.originCountry] ?? p.originCountry) : null],
-              ["Expédié depuis", p.supplier?.shipsFromCountry ? (COUNTRY[p.supplier.shipsFromCountry] ?? p.supplier.shipsFromCountry) : null],
               ["Responsable UE", p.euResponsiblePerson],
             ]
               .filter(([, v]) => v)

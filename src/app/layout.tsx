@@ -23,7 +23,9 @@ export const viewport: Viewport = { themeColor: "#0b1b3f", width: "device-width"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr">
-      <body className="min-h-dvh">
+      {/* Certaines extensions de navigateur (CJ Dropshipping, Grammarly…) ajoutent des attributs à <body> avant React.
+          N'ignore que les attributs de cette balise : les vraies erreurs du contenu restent signalées. */}
+      <body className="min-h-dvh" suppressHydrationWarning>
         <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">Aller au contenu</a>
         {children}
       </body>

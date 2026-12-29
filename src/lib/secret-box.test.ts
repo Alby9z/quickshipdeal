@@ -28,7 +28,7 @@ describe("secret-box", () => {
     process.env.TOKEN_ENCRYPTION_KEY = "seconde-cle-de-test-assez-longue";
     expect(() => decryptSecret(v)).toThrow();
     process.env.TOKEN_ENCRYPTION_KEY = "premiere-cle-de-test-assez-longue";
-    const tampered = v.slice(0, -2) + (v.endsWith("A") ? "B" : "A") + v.slice(-1);
+    const tampered = v.slice(0, -2) + (v.at(-2) === "A" ? "B" : "A") + v.slice(-1);
     expect(() => decryptSecret(tampered)).toThrow();
   });
 });
