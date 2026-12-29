@@ -4,21 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
-const COOKIE = "qsd_consent";
-type Consent = { necessary: true; analytics: boolean; marketing: boolean; at: string };
+import { CONSENT_COOKIE, CONSENT_TTL, CONSENT_VERSION, parseConsent, type Consent } from "@/lib/shop-analytics-consent";
 
 function read(): Consent | null {
-  const m = document.cookie.match(/(?:^|; )qsd_consent=([^;]+)/);
-  if (!m?.[1]) return null;
-  try {
-    return JSON.parse(decodeURIComponent(m[1])) as Consent;
-  } catch {
-    return null;
-  }
+  return parseConsent(document.cookie);
 }
-function write(c: Omit<Consent, "necessary" | "at">) {
-  const v: Consent = { necessary: true, ...c, at: new Date().toISOString() };
-  document.cookie = `${COOKIE}=${encodeURIComponent(JSON.stringify(v))}; Path=/; Max-Age=${60 * 60 * 24 * 180}; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+function write(c: Omit<Consent, "necessary" | "at" | "version">) {
+  const v: Consent = { necessary: true, ...c, at: new Date().toISOString(), version: CONSENT_VERSION };
+  document.cookie = `${CONSENT_COOKIE}=${encodeURIComponent(JSON.stringify(v))}; Path=/; Max-Age=${CONSENT_TTL}; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
   window.dispatchEvent(new CustomEvent("qsd-consent", { detail: v }));
 }
 
@@ -33,7 +26,12 @@ export function CookieConsent() {
   const [marketing, setMarketing] = useState(false);
   useEffect(() => {
     if (!read()) setOpen(true);
-    const h = () => setOpen(true);
+    const h = () => {
+      const current = read();
+      setAnalytics(current?.analytics ?? false);
+      setMarketing(current?.marketing ?? false);
+      setOpen(true);
+    };
     window.addEventListener("qsd-open-consent", h);
     return () => window.removeEventListener("qsd-open-consent", h);
   }, []);
@@ -46,7 +44,7 @@ export function CookieConsent() {
     <div role="dialog" aria-labelledby="cc-title" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-2xl rounded-2xl border border-line bg-white p-5 shadow-lift sm:inset-x-6">
       <h2 id="cc-title" className="text-base font-bold">Vos choix en matière de cookies</h2>
       <p className="mt-2 text-sm text-muted">
-        Nous utilisons des cookies strictement nécessaires (session, panier). Avec votre accord, nous pourrions utiliser des cookies de mesure d&apos;audience ou marketing ; aucun n&apos;est actif aujourd&apos;hui. <Link href="/cookies" className="text-electric-500 underline">En savoir plus</Link>
+        Nous utilisons des cookies strictement nécessaires (session, panier). Avec votre accord, Google Analytics mesure les visites et interactions avec le catalogue. Aucun tag Analytics avant votre consentement. Les cookies marketing ne sont pas activés. <Link href="/cookies" className="text-electric-500 underline">En savoir plus</Link>
       </p>
       {custom && (
         <div className="mt-3 space-y-2 rounded-xl bg-surface p-3 text-sm">

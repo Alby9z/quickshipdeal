@@ -16,6 +16,7 @@ import { buildProductOptions, simpleOffer, SINGLE_AXIS, variantImageFromRaw } fr
 import { customerReference } from "@/modules/catalog/public-reference";
 import { Markdown } from "@/components/shop/markdown";
 import { TrackView } from "@/components/shop/recently-viewed";
+import { AnalyticsViewItem } from "@/components/shop/analytics-view-item";
 import { JsonLd, breadcrumbJsonLd } from "@/modules/seo/jsonld";
 import { productJsonLd } from "@/modules/seo/product-jsonld";
 import { getAcceptedPaymentMethods } from "@/modules/payments/accepted-methods";
@@ -112,6 +113,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     <>
       <JsonLd data={[productLd, breadcrumbJsonLd(crumbs)]} />
       <TrackView productId={p.id} slug={p.slug} name={p.name} />
+      <AnalyticsViewItem productId={p.id} />
       <nav aria-label="Fil d'Ariane" className="container-page mt-6 flex flex-wrap items-center gap-1 text-xs text-muted">
         {crumbs.map((c, i) => (
           <span key={c.path} className="flex items-center gap-1">

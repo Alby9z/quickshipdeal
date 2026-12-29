@@ -8,11 +8,11 @@ const s3Public = process.env.S3_PUBLIC_URL ? new URL(process.env.S3_PUBLIC_URL) 
 // au runtime Next.js sans nonce ; tous les autres vecteurs sont restreints.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://js.stripe.com${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' https://js.stripe.com https://www.googletagmanager.com${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https://api.stripe.com${isDev ? " ws:" : ""}`,
+  `connect-src 'self' https://api.stripe.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com${isDev ? " ws:" : ""}`,
   "frame-src https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com",
   "form-action 'self' https://checkout.stripe.com",
   "frame-ancestors 'none'",
