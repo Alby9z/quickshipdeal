@@ -446,8 +446,9 @@ export const cjImportProductsAction = adminAction("product:write", async (user, 
 export const cjSyncNowAction = adminAction("supplier:write", async (user, f) => {
   const supplierId = str(f, "supplierId");
   const { syncCjProducts } = await import("@/modules/suppliers/cj-sync");
-  // Lancement manuel : au plus 60 produits (≈ 1 min à 1 requête/seconde) ; la synchro planifiée fait le reste.
-  const r = await syncCjProducts({ limit: 60, budgetMs: 90_000, triggeredById: user.id });
+  // Lancement manuel : Netlify coupe une page au bout de 30 s, on s'arrête donc à 15 s (quelques produits,
+  // les plus anciens d'abord) ; la synchro planifiée fait le reste en arrière-plan.
+  const r = await syncCjProducts({ limit: 60, budgetMs: 15_000, triggeredById: user.id });
   if (r.status === "skipped") throw new AppError(`Synchronisation non lancée : ${r.reason}.`);
   await audit({ actorId: user.id, action: "supplier.cj_sync", entityType: "Supplier", entityId: supplierId, changes: { products: r.products, errors: r.errors } });
   return {
