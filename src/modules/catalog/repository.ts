@@ -188,7 +188,7 @@ export const getProductBySlug = cache(async (slug: string) => {
       promotions: { include: { promotion: true } },
       inventory: true,
       seo: true,
-      supplier: { select: { processingDaysMin: true, processingDaysMax: true, shippingDaysMin: true, shippingDaysMax: true, shipsFromCountry: true } },
+      supplier: { select: { processingDaysMin: true, processingDaysMax: true, shippingDaysMin: true, shippingDaysMax: true } },
     },
   });
   if (!p) return null;
