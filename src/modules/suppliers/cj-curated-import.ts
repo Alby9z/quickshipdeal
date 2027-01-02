@@ -44,11 +44,20 @@ type Freight = { usdCents: number; logisticName: string; minDays: number | null;
 
 /** Transport CJ le moins cher depuis la Chine vers la France pour 1 exemplaire (POST /logistic/freightCalculate). */
 export async function cheapestFreightToFrance(vid: string): Promise<Freight | null> {
-  const options = await cjRequest<{ logisticName?: string; logisticPrice?: number | string; logisticAging?: string }[]>("/logistic/freightCalculate", {
+  return pickFreight(await listFreightOptions(vid));
+}
+
+export type FreightOption = { logisticName?: string; logisticPrice?: number | string; logisticAging?: string } & Record<string, unknown>;
+
+export async function listFreightOptions(vid: string): Promise<FreightOption[]> {
+  return (await cjRequest<FreightOption[]>("/logistic/freightCalculate", {
     method: "POST",
     body: { startCountryCode: "CN", endCountryCode: "FR", products: [{ vid, quantity: 1 }] },
-  });
-  const parsed = (options ?? [])
+  })) ?? [];
+}
+
+export function pickFreight(options: FreightOption[]): Freight | null {
+  const parsed = options
     .filter((o) => o.logisticName && o.logisticPrice != null && !Number.isNaN(Number(o.logisticPrice)))
     .map((o) => {
       const [min, max] = String(o.logisticAging ?? "").split("-").map((d) => Number.parseInt(d, 10));

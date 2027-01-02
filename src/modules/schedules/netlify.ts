@@ -8,7 +8,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
  * par mois sur l'offre gratuite) et consomme les crédits Netlify (300 par mois sur l'offre gratuite).
  * Heures en UTC.
  */
-export const JOBS = ["maintenance", "cj-sync", "cj-enrichissement", "aliexpress-sync"] as const;
+export const JOBS = ["maintenance", "cj-sync", "cj-enrichissement", "cj-transport", "aliexpress-sync"] as const;
 export type JobName = (typeof JOBS)[number];
 
 export function jobsForHour(utcHour: number): JobName[] {
@@ -17,6 +17,8 @@ export function jobsForHour(utcHour: number): JobName[] {
   if (utcHour === 3 || utcHour === 4) jobs.push("cj-sync");
   // Nouveaux produits (brouillons) : après la synchro, seulement si la recherche est activée.
   if (utcHour === 5) jobs.push("cj-enrichissement");
+  // Transport CJ réel : produits dont le relevé a plus de 6 jours (rien à faire les autres soirs). Second passage pour finir.
+  if (utcHour === 21 || utcHour === 22) jobs.push("cj-transport");
   if (utcHour === 21) jobs.push("aliexpress-sync");
   return jobs;
 }

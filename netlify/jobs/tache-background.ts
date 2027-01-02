@@ -6,6 +6,7 @@ const RUN: Record<JobName, (meta: ScheduleRun) => Promise<unknown>> = {
   maintenance: async (m) => (await import("../../src/modules/schedules/maintenance")).runMaintenance(m),
   "cj-sync": async (m) => (await import("../../src/modules/schedules/cj-sync")).runCjSync(m, { limit: 800, budgetMs: 750_000 }),
   "cj-enrichissement": async (m) => (await import("../../src/modules/schedules/cj-enrichissement")).runCjEnrichissement(m, { budgetMs: 360_000, maxImports: 30 }),
+  "cj-transport": async () => (await import("../../src/lib/lease")).withLease("cj-transport", 15 * 60_000, async () => (await import("../../src/modules/suppliers/cj-freight")).refreshCjFreight({ budgetMs: 780_000 })),
   "aliexpress-sync": async (m) => (await import("../../src/modules/schedules/aliexpress-sync")).runAliExpressSync(m),
 };
 
