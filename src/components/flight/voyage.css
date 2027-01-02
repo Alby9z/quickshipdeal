@@ -1,0 +1,673 @@
+/* La hauteur du parcours change à l'affichage : le navigateur ne doit pas recaler la page tout seul. */
+html:has(.flight-home) {
+  overflow-anchor: none;
+}
+
+/* Parcours 3D : une étape plein écran par rayon, puis les produits. */
+.flight-home,
+.no-sky .flight-stage {
+  background: var(--tone, #cfeaff);
+}
+.flight-home .flight-stage {
+  background: radial-gradient(ellipse 75% 80% at 50% 46%, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone) 78%);
+}
+.no-sky .flight-sky {
+  display: none;
+}
+.flight-home .flight-sky {
+  opacity: calc(1 - var(--veil, 0));
+}
+.flight-home .flight-sky::after {
+  display: none;
+}
+.flight-orbit {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.flight-orbit canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.flight:not(.in-flight) .flight-orbit {
+  display: none;
+}
+.flight-home .flight-nav {
+  background: none;
+}
+
+/* Une étape : texte d'un côté, colis de l'autre */
+.chapter {
+  width: min(calc(100% - var(--gutter) * 2), 1430px);
+  height: 100%;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 80px);
+  color: #071c39;
+}
+.chapter[data-side="-1"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+}
+.chapter[data-side="-1"] .chapter-object {
+  order: -1;
+}
+.chapter-copy :is(h1, h2) {
+  color: inherit;
+  font-weight: 800;
+  font-size: clamp(38px, min(5.5vw, 10svh), 100px);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.chapter-copy > p {
+  margin-top: clamp(12px, 2.4svh, 24px);
+  max-width: 34em;
+  font-size: clamp(16px, 1.3vw, 21px);
+  font-weight: 560;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.chapter-object {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: min(100%, 640px);
+  user-select: none;
+}
+a.chapter-object {
+  cursor: pointer;
+}
+.chapter-object img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 10%;
+  transition: opacity 0.4s;
+}
+.in-3d.in-flight .chapter-object img {
+  opacity: 0;
+}
+.chapter-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.chapter-crumbs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 5px;
+}
+.chapter-crumbs a {
+  padding-block: 6px;
+}
+.chapter-crumbs a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.chapter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: clamp(14px, 3svh, 30px);
+}
+.chapter-chips a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 18px;
+  border-radius: 30px;
+  background: #ffffffa8;
+  font-size: 14.5px;
+  font-weight: 720;
+  line-height: 1.1;
+  transition:
+    background 0.2s,
+    transform 0.25s;
+}
+.chapter-chips a:has(img) {
+  padding-left: 5px;
+}
+.chapter-chips a:hover {
+  background: #fff;
+  transform: translateY(-3px);
+}
+.chapter-chips img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #fff;
+}
+.chapter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-top: clamp(18px, 3.6svh, 38px);
+  font-weight: 750;
+  font-size: 16px;
+}
+
+/* Repères des rayons dans la barre du bas */
+.has-marks .flight-guide {
+  display: none;
+}
+.flight-track .flight-mark {
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 50%;
+  background: #ffffff80;
+  transition:
+    transform 0.3s,
+    background 0.3s;
+}
+.flight-track .flight-mark::after {
+  display: none;
+}
+.flight-mark img {
+  width: 34px;
+  height: 34px;
+}
+.flight-track .flight-mark:hover,
+.flight-track .flight-mark[aria-current] {
+  background: #fff;
+  transform: translateY(-5px) scale(1.14);
+}
+
+/* Produits, par groupes */
+.aisle {
+  width: min(calc(100% - var(--gutter) * 1.2), 1360px);
+}
+.aisle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+.aisle-head :is(h2, .aisle-title) {
+  color: #071c39;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(26px, min(3.6vw, 6.4svh), 60px);
+  letter-spacing: -0.038em;
+  line-height: 1;
+}
+.aisle-count {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.aisle-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding-inline: 20px;
+  border-radius: 40px;
+  background: #071c39;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 750;
+  white-space: nowrap;
+  transition: 0.24s;
+}
+.aisle-all:hover {
+  background: #fff;
+  color: #071c39;
+}
+/* Les fiches forment un arc et arrivent l'une après l'autre (--d : distance à l'étape, écrite par deck.tsx). */
+.aisle-arc {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 300px));
+  justify-content: center;
+  gap: clamp(12px, 1.7vw, 26px);
+  margin-top: clamp(14px, 3svh, 34px);
+  perspective: 1200px;
+}
+.aisle-slot {
+  display: grid;
+  min-width: 0;
+}
+.in-flight .aisle-slot {
+  transform: translate3d(calc(var(--d, 0) * var(--k) * -130px), calc(var(--d, 0) * var(--i) * -46px), calc(var(--k) * var(--k) * 24px))
+    rotateY(calc(var(--k) * -8deg + var(--d, 0) * 26deg));
+}
+.aisle-slot .air-product {
+  border: 0;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition:
+    transform 0.22s ease-out,
+    box-shadow 0.3s;
+  box-shadow: 0 26px 40px -26px #071c3999;
+}
+.aisle-slot .air-product:hover {
+  box-shadow: 0 36px 54px -24px #071c39b8;
+}
+.in-flight .aisle .air-product > a:first-child {
+  max-height: calc(var(--page) - var(--dock) - 330px);
+  min-height: 104px;
+  width: 100%;
+}
+
+/* Toute la carte ouvre la fiche, pas seulement la photo et les lettres du titre. */
+.air-product {
+  user-select: none;
+}
+.air-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+/* Clic pris en compte : la carte avance et une barre défile jusqu'à l'arrivée de la fiche. */
+.air-product.opening,
+.aisle-slot .air-product.opening {
+  transform: perspective(900px) translateZ(60px);
+  cursor: progress;
+}
+.air-product.opening::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  height: 6px;
+  background: linear-gradient(90deg, #ff7a1a 0 40%, #ffd0a8 40%) 0 0/200% 100%;
+  animation: opening 0.9s linear infinite;
+}
+@keyframes opening {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Fin d'un rayon : en choisir un autre */
+.next {
+  text-align: center;
+}
+.next h2 {
+  font-size: clamp(36px, min(5.4vw, 9svh), 84px);
+}
+.next > p {
+  margin: 12px auto 0;
+  font-size: clamp(16px, 1.3vw, 20px);
+  font-weight: 560;
+}
+.next > p a {
+  font-weight: 760;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.next-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(10px, 1.4vw, 22px);
+  margin-top: clamp(18px, 4.6svh, 50px);
+}
+.next-list a {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 10px;
+  width: clamp(120px, 15vw, 210px);
+  font: 740 clamp(14px, 1.15vw, 18px) / 1.12 var(--font-display);
+  letter-spacing: -0.02em;
+}
+.next-list img {
+  width: clamp(74px, min(9vw, 15svh), 140px);
+  height: auto;
+  padding: 12%;
+  border-radius: 50%;
+  background: var(--tone);
+  box-sizing: content-box;
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+.next-list a:hover img {
+  transform: translateY(-6px) rotate(-6deg) scale(1.07);
+}
+
+/* Passage dans un rayon */
+.passage {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  overflow: clip;
+  pointer-events: auto;
+  color: #071c39;
+}
+.passage[hidden] {
+  display: none;
+}
+.passage-flood {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 75% 80% at 50% 46%, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone) 78%);
+}
+.passage-rings {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+}
+.passage-rings i {
+  position: absolute;
+  width: 40vmax;
+  height: 40vmax;
+  margin: -20vmax;
+  border: 0.5vmax solid #fff;
+  border-radius: 50%;
+  opacity: 0;
+  animation: passage-ring 1.35s 0.2s cubic-bezier(0.5, 0, 0.9, 0.6) infinite;
+}
+.passage-rings i:nth-child(2) {
+  animation-delay: 0.65s;
+  border-color: #ff7a1a;
+}
+.passage-rings i:nth-child(3) {
+  animation-delay: 1.1s;
+}
+@keyframes passage-ring {
+  from {
+    transform: scale(0.08);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(4);
+    opacity: 0;
+  }
+}
+.passage img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+}
+.passage p {
+  position: absolute;
+  inset: auto 5vw 9vh;
+  text-align: center;
+  font: 800 clamp(30px, 5vw, 78px) / 1 var(--font-display);
+  letter-spacing: -0.04em;
+}
+/* À l'arrivée, les textes du rayon se posent l'un après l'autre. */
+@media (prefers-reduced-motion: no-preference) {
+  .no-sky .chapter-copy:has(h1) > * {
+    animation: chapter-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .no-sky .chapter-copy:has(h1) > :nth-child(2) {
+    animation-delay: 0.06s;
+  }
+  .no-sky .chapter-copy:has(h1) > :nth-child(3) {
+    animation-delay: 0.14s;
+  }
+  .no-sky .chapter-copy:has(h1) > :nth-child(n + 4) {
+    animation-delay: 0.22s;
+  }
+  .diving .no-sky .chapter-copy > * {
+    animation-play-state: paused;
+  }
+}
+@keyframes chapter-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-70px, 0, 0);
+  }
+}
+
+/* Retour au sol : informations utiles, en lecture normale */
+.ground {
+  background: #f3f9ff;
+  padding-block: clamp(48px, 8vw, 120px);
+  display: grid;
+  gap: clamp(56px, 8vw, 130px);
+}
+.ground-row {
+  width: min(calc(100% - 40px), 1220px);
+  margin-inline: auto;
+}
+.ground h2 {
+  font-size: clamp(32px, 4.2vw, 62px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.038em;
+}
+.ground .air-mail {
+  margin: 0;
+  border-radius: 30px;
+}
+.route {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: clamp(18px, 3vw, 44px);
+}
+/* La même trajectoire en pointillé que celle du drone. */
+.route::before {
+  content: "";
+  position: absolute;
+  top: 59px;
+  left: 60px;
+  right: 14%;
+  border-top: 2px dashed #7fb3dd;
+}
+.route li {
+  position: relative;
+}
+.route img {
+  width: 118px;
+  height: 118px;
+  object-fit: contain;
+  padding: 10px;
+  border-radius: 50%;
+  background: #fff;
+}
+.route h3 {
+  margin-top: 18px;
+  font-size: clamp(20px, 1.7vw, 26px);
+  font-weight: 780;
+}
+.route p {
+  margin-block: 6px 12px;
+  color: #39506e;
+  font-size: 15px;
+}
+.route a {
+  font-size: 14px;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ground-split {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+  gap: clamp(28px, 6vw, 90px);
+}
+.promises {
+  margin-top: 26px;
+}
+.promises li {
+  padding-block: 13px;
+  border-top: 1px solid #c9dcee;
+}
+.promises b,
+.promises span {
+  display: block;
+}
+.promises span {
+  color: #39506e;
+  font-size: 14px;
+}
+.ground .container-page:has(#noel-title) {
+  margin: 0;
+  padding: 0;
+  max-width: none;
+}
+
+/* Affichage à plat (mouvement réduit, très petit écran, bouton pause) */
+.flight.flight-home:not(.in-flight) .flight-panel ~ .flight-panel {
+  background: none;
+}
+.flight:not(.in-flight) .chapter {
+  height: auto;
+  padding-block: 40px;
+}
+.flight:not(.in-flight) .chapter-object {
+  height: 320px;
+}
+
+@media (max-width: 1023px) {
+  .route {
+    grid-template-columns: 1fr 1fr;
+  }
+  .route::before {
+    display: none;
+  }
+  .ground-split {
+    grid-template-columns: 1fr;
+  }
+  .flight-track .flight-mark {
+    width: 36px;
+    height: 36px;
+  }
+  .flight-mark img {
+    width: 27px;
+    height: 27px;
+  }
+}
+@media (max-width: 767px), (max-aspect-ratio: 4/5) {
+  .chapter,
+  .chapter[data-side="-1"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+  .chapter-object,
+  .chapter[data-side="-1"] .chapter-object {
+    order: -1;
+    height: 100%;
+    min-height: 140px;
+  }
+  .chapter-object img {
+    position: absolute;
+    inset: 0;
+    padding: 4%;
+  }
+  .chapter-copy :is(h1, h2) {
+    font-size: clamp(30px, min(9.4vw, 6svh), 64px);
+  }
+  .chapter-copy > p {
+    margin-top: 10px;
+    font-size: 15px;
+    line-height: 1.42;
+  }
+  .chapter-crumbs {
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+  /* Une seule ligne, qui glisse au doigt */
+  .chapter-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 14px -5vw 0;
+    padding-inline: 5vw;
+    scrollbar-width: none;
+  }
+  .chapter-chips a {
+    flex-shrink: 0;
+  }
+  .chapter-actions {
+    margin-top: 16px;
+  }
+  .has-marks .flight-index > span {
+    display: none;
+  }
+  .has-marks .flight-track {
+    gap: 3px;
+  }
+  .flight-track .flight-mark {
+    width: min(27px, 6.6vw);
+    height: 36px;
+    background: none;
+  }
+  .flight-track .flight-mark:hover {
+    background: none;
+  }
+  .flight-track .flight-mark[aria-current] {
+    background: #fff;
+  }
+  .flight-mark img {
+    width: 100%;
+    height: auto;
+  }
+  .has-marks .flight-actions button:not(:last-child) {
+    display: none;
+  }
+  .has-marks .flight-track button:not(.flight-mark) {
+    width: 9px;
+  }
+  .aisle-head :is(h2, .aisle-title) {
+    font-size: 24px;
+  }
+  .aisle-all {
+    padding-inline: 14px;
+    font-size: 13px;
+  }
+  .aisle-count {
+    font-size: 13px;
+  }
+  .aisle-arc {
+    grid-template-columns: repeat(min(2, var(--n)), minmax(0, 1fr));
+    margin-top: 10px;
+    gap: 9px;
+  }
+  .in-flight .aisle-slot {
+    transform: translate3d(0, calc(var(--d, 0) * var(--i) * -30px), 0) rotateY(calc(var(--d, 0) * 20deg));
+  }
+  .in-flight .aisle .air-product > a:first-child {
+    max-height: calc((var(--page) - var(--dock) - 420px) / 2);
+    min-height: 74px;
+  }
+  .next-list a {
+    width: 27vw;
+    font-size: 13px;
+  }
+  .next-list img {
+    width: min(15vw, 9svh);
+  }
+  .route img {
+    width: 84px;
+    height: 84px;
+  }
+}
+@media (max-height: 760px) and (min-width: 768px) {
+  .chapter-copy :is(h1, h2) {
+    font-size: clamp(34px, min(4.8vw, 9svh), 72px);
+  }
+  .chapter-chips a {
+    min-height: 38px;
+    font-size: 13.5px;
+  }
+  .chapter-chips img {
+    width: 30px;
+    height: 30px;
+  }
+  .flight-track .flight-mark {
+    width: 40px;
+    height: 40px;
+  }
+}

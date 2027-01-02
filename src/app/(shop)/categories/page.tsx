@@ -3,8 +3,10 @@ import { pageMetadata } from "@/lib/page-metadata";
 import { SeoSection } from "@/components/shop/seo-section";
 import { CATEGORIES_TEXT } from "@/modules/seo/page-content";
 import { Layers } from "lucide-react";
-import { EmptyState, PageHeader } from "@/components/ui/misc";
-import { UniverseGrid, loadUniverses } from "@/components/shop/universe-grid";
+import { EmptyState } from "@/components/ui/misc";
+import { Voyage } from "@/components/flight/voyage";
+import { rayonStops } from "@/components/flight/rayon-stops";
+import { homeRayons } from "@/modules/catalog/repository";
 
 export const metadata: Metadata = pageMetadata({
   title: "Toutes les catégories de produits",
@@ -14,17 +16,11 @@ export const metadata: Metadata = pageMetadata({
 export const revalidate = 300;
 
 export default async function Page() {
-  const universes = await loadUniverses();
+  const rayons = await homeRayons();
   return (
     <>
-      <PageHeader eyebrow="Explorer" title="Toutes nos catégories" description="Maison, high-tech, sport, beauté, mode et accessoires du quotidien : choisissez un univers pour voir ses produits." />
-      <div className="container-page mt-10">
-        {universes.length === 0 ? (
-          <EmptyState icon={<Layers className="size-7" aria-hidden />} title="Les catégories arrivent bientôt" />
-        ) : (
-          <UniverseGrid universes={universes} />
-        )}
-      </div>
+      <h1 className="sr-only">Tous nos rayons</h1>
+      {rayons.length ? <Voyage stops={rayonStops(rayons)} /> : <EmptyState icon={<Layers className="size-7" aria-hidden />} title="Les catégories arrivent bientôt" />}
       <SeoSection id="a-propos-categories">{CATEGORIES_TEXT}</SeoSection>
     </>
   );

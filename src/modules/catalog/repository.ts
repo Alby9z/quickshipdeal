@@ -268,6 +268,34 @@ export const getNavCategories = cache(async () => {
 });
 export type NavCategory = Awaited<ReturnType<typeof getNavCategories>>[number];
 
+/**
+ * Rayons du carrousel d'accueil, avec leurs produits les plus récents.
+ * Tant que la boutique n'a aucun produit publié, tous les rayons visibles sont montrés (« Bientôt disponible ») ;
+ * dès le premier produit, seuls les rayons garnis apparaissent.
+ */
+export async function homeRayons() {
+  const filled = await getNavCategories();
+  const rows = await db.category.findMany({
+    where: { isVisible: true, parentId: null },
+    orderBy: { position: "asc" },
+    select: { name: true, slug: true, description: true, children: { where: { isVisible: true }, orderBy: { position: "asc" }, select: { name: true, slug: true } } },
+  });
+  if (!filled.length) return rows.map((c) => ({ ...c, count: 0 }));
+  const text = new Map(rows.map((c) => [c.slug, c.description]));
+  return filled.map((c) => ({ slug: c.slug, name: c.name, description: text.get(c.slug) ?? null, count: c.count, children: c.children.map(({ slug, name }) => ({ slug, name })) }));
+}
+
+/** Photo la plus récente de chaque sous-rayon, pour illustrer ses liens. */
+export async function childPhotos(slugs: string[]) {
+  const rows = await db.product.findMany({
+    where: { AND: [publicProductWhere(), { primaryCategory: { slug: { in: slugs } }, images: { some: {} } }] },
+    distinct: ["primaryCategoryId"],
+    orderBy: [{ primaryCategoryId: "asc" }, { publishedAt: "desc" }],
+    select: { primaryCategory: { select: { slug: true } }, images: { orderBy: { position: "asc" }, take: 1, select: { url: true } } },
+  });
+  return new Map(rows.map((p) => [p.primaryCategory!.slug, p.images[0]?.url ?? null]));
+}
+
 /** Offres de l'accueil : produits des promotions mises en avant d'abord, puis les autres réductions réelles en cours. */
 export async function homePromotions(take = 8) {
   const featured = await featuredPromotionIds();

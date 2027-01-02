@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { OG_IMAGE } from "@/modules/seo/og";
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, MapPin, Truck, ShoppingBag } from "lucide-react";
-import { DepthDeck, Shelf } from "@/components/flight/deck";
-import { UniverseSymbol } from "@/components/flight/symbol";
+import { ArrowRight, MapPin, Truck, ShoppingBag } from "lucide-react";
+import { Voyage, type Aisle, type Stop } from "@/components/flight/voyage";
+import { rayonStops } from "@/components/flight/rayon-stops";
+import { SKY } from "@/components/flight/palette";
 import { siteUrl } from "@/lib/env";
-import { homeSections, type ProductCardData } from "@/modules/catalog/repository";
+import { homeRayons, homeSections, type ProductCardData } from "@/modules/catalog/repository";
 import { ProductCard } from "@/components/shop/product-card";
 import type { FlipStep } from "@/components/shop/flip-steps";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
@@ -93,6 +95,8 @@ const STEPS: FlipStep[] = [
   },
 ];
 
+const ROUTE_ICONS = ["payment-card.webp", "shop-bag.webp", "delivery-truck.webp", "return-14-days.webp"];
+
 const FAQ = [
   [
     "Le paiement est-il sécurisé ?",
@@ -113,7 +117,7 @@ const FAQ = [
 ];
 
 export default async function HomePage() {
-  const [s, christmas] = await Promise.all([homeSections(), getChristmas()]);
+  const [s, rayons, christmas] = await Promise.all([homeSections(), homeRayons(), getChristmas()]);
 
   const websiteJsonLd = {
     "@context": "https://schema.org",
@@ -129,10 +133,7 @@ export default async function HomePage() {
     },
   };
 
-  const chapters = [
-    {
-      label: "Accueil",
-      content: (
+  const hero = (
         <div className="flight-hero">
           {christmas.snow && <Snowfall />}
           <div className="flight-copy">
@@ -140,9 +141,9 @@ export default async function HomePage() {
               <ShoppingBag size={15} aria-hidden /> {s.count ? "Boutique en ligne" : "Catalogue en préparation"}
             </p>
             <h1 id="home-title">
-              Les bonnes <br />
-              affaires, <br />
-              <em>expédiées vite.</em>
+              La bonne <br />
+              affaire <br />
+              <em>prend son envol.</em>
             </h1>
             <p className="air-intro">
               {s.count
@@ -150,8 +151,8 @@ export default async function HomePage() {
                 : "Notre catalogue est en préparation. Nous sélectionnons nos produits et partenaires logistiques. Inscrivez-vous à la newsletter pour être informé de l’ouverture."}
             </p>
             <div className="air-buttons">
-              <Link href="/boutique" className="air-cta">
-                Découvrir la boutique <ArrowRight size={20} aria-hidden />
+              <Link href="/boutique" className="air-cta" data-fly="1">
+                Entrer dans la boutique <ArrowRight size={20} aria-hidden />
               </Link>
               <Link href="/suivi-commande" className="air-follow">
                 <Truck size={19} aria-hidden /> Suivre un colis
@@ -174,55 +175,18 @@ export default async function HomePage() {
             <div className="flight-drone" />
           </div>
         </div>
-      ),
-    },
-  ];
-  if (s.categories.length)
-    chapters.push({
-      label: "Catégories",
-      content: (
-        <div className="flight-content">
-          <Title title="Nos univers" href="/categories" action="Toutes les catégories" />
-          <div className="air-universes">
-            {s.categories.map((c) => (
-              <Link key={c.id} href={`/categorie/${c.slug}`}>
-                <UniverseSymbol slug={c.slug} />
-                <span>{c.name}</span>
-                <ArrowUpRight size={21} aria-hidden />
-              </Link>
-            ))}
-          </div>
-        </div>
-      ),
-    });
-  if (christmas.active)
-    chapters.push({
-      label: "Noël",
-      content: (
-        <div className="flight-content">
-          <ChristmasHomeBanner snow={christmas.snow} />
-        </div>
-      ),
-    });
+  );
+  const stops: (Stop | Aisle)[] = [{ label: "Accueil", tone: SKY, content: hero }, ...rayonStops(rayons)];
   function products(title: string, href: string, items: ProductCardData[]) {
     if (!items.length) return;
-    chapters.push({
-      label: title,
-      content: (
-        <div className="flight-content">
-          <Title title={title} href={href} action="Tout voir" />
-          <Shelf>
-            {items.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </Shelf>
-          {href === "/promotions" && (
-            <p className="air-note">
-              Le prix barré correspond au prix le plus bas pratiqué sur la boutique au cours des 30 jours précédant la
-              réduction.
-            </p>
-          )}
-        </div>
+    stops.push({
+      title,
+      tone: SKY,
+      cards: items.slice(0, 4).map((p) => <ProductCard key={p.id} product={p} />),
+      link: (
+        <Link href={href} className="aisle-all">
+          Tout voir <ArrowRight size={17} aria-hidden />
+        </Link>
       ),
     });
   }
@@ -230,78 +194,6 @@ export default async function HomePage() {
   products("Nouveautés", "/nouveautes", s.latest);
   products("Meilleures ventes", "/meilleures-ventes", s.popular);
 
-  chapters.push(
-    {
-      label: "Livraison et suivi",
-      content: (
-        <div className="flight-content">
-          <Title title="Livraison et suivi" href="/suivi-commande" action="Suivre un colis" />
-          <div className="air-steps">
-            {STEPS.map((s, i) => (
-              <details key={s.title} name="livraison">
-                <summary>
-                  <b>0{i + 1}</b>
-                  <span>
-                    {s.title}
-                    <small>{s.text}</small>
-                  </span>
-                </summary>
-                <ul>
-                  {s.details.map((d) => (
-                    <li key={d}>{d}</li>
-                  ))}
-                </ul>
-                <Link href={s.link.href}>{s.link.label} →</Link>
-              </details>
-            ))}
-          </div>
-          <p className="air-note">
-            Les délais estimés sont indiqués sur chaque fiche produit.{" "}
-            <Link href="/livraison">Notre politique de livraison</Link>
-          </p>
-        </div>
-      ),
-    },
-    {
-      label: "Questions fréquentes",
-      content: (
-        <div className="flight-content air-faq">
-          <Title title="Questions fréquentes" href="/faq" action="Toute la FAQ" />
-          {FAQ.map(([q, a]) => (
-            <details name="question" key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
-            </details>
-          ))}
-          <p className="air-note">
-            Besoin d’aide ? <Link href="/contact">Contactez-nous</Link>
-          </p>
-        </div>
-      ),
-    },
-    {
-      label: "Newsletter",
-      content: (
-        <div className="flight-content">
-          <div className="air-mail">
-            <h2>Ne manquez aucune offre</h2>
-            <p>
-              Nouveautés et promotions, uniquement si vous le souhaitez. Double confirmation, désinscription en un clic.
-            </p>
-            <NewsletterForm dark source="accueil" />
-          </div>
-          <div className="air-trust">
-            {TRUST_ITEMS.map((x) => (
-              <div key={x.title}>
-                <b>{x.title}</b>
-                <small>{x.description}</small>
-              </div>
-            ))}
-          </div>
-        </div>
-      ),
-    },
-  );
   return (
     <>
       <script
@@ -311,21 +203,67 @@ export default async function HomePage() {
         }}
       />
 
-      <DepthDeck labels={chapters.map((c) => c.label)}>
-        {chapters.map((c) => (
-          <div key={c.label} className="flight-inner">
-            {c.content}
+      <Voyage stops={stops} sky />
+
+      <div className="ground flight">
+        {christmas.active && (
+          <div className="ground-row">
+            <ChristmasHomeBanner snow={christmas.snow} />
           </div>
-        ))}
-      </DepthDeck>
+        )}
+        <section className="ground-row" aria-labelledby="livraison-titre">
+          <Title id="livraison-titre" title="Du clic à votre porte" href="/suivi-commande" action="Suivre un colis" />
+          <ol className="route">
+            {STEPS.map((s, i) => (
+              <li key={s.title}>
+                <Image src={`/icons/${ROUTE_ICONS[i]}`} alt="" width={120} height={120} />
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
+                <Link href={s.link.href}>{s.link.label}</Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <section className="ground-row ground-split" aria-labelledby="faq-titre">
+          <div>
+            <h2 id="faq-titre">Avant de commander</h2>
+            <ul className="promises">
+              {TRUST_ITEMS.map((x) => (
+                <li key={x.title}>
+                  <b>{x.title}</b>
+                  <span>{x.description}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="air-faq">
+            {FAQ.map(([q, a]) => (
+              <details name="question" key={q}>
+                <summary>{q}</summary>
+                <p>{a}</p>
+              </details>
+            ))}
+            <p className="air-note">
+              <Link href="/faq">Toute la FAQ</Link> ou <Link href="/contact">contactez-nous</Link>
+            </p>
+          </div>
+        </section>
+        <section className="ground-row">
+          <div className="air-mail">
+            <h2>Ne manquez aucune offre</h2>
+            <p>Nouveautés et promotions, uniquement si vous le souhaitez. Double confirmation, désinscription en un clic.</p>
+            <NewsletterForm dark source="accueil" />
+          </div>
+        </section>
+      </div>
     </>
   );
 }
 
-function Title({ title, href, action }: { title: string; href: string; action: string }) {
+function Title({ id, title, href, action }: { id?: string; title: string; href: string; action: string }) {
   return (
     <div className="flight-title">
-      <h2>{title}</h2>
+      <h2 id={id}>{title}</h2>
       <Link href={href}>
         {action} <ArrowRight size={17} aria-hidden />
       </Link>

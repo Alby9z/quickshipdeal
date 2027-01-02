@@ -62,7 +62,7 @@ test("catégories : seules les catégories avec produits sont proposées", async
 });
 
 test("parcours client : variantes, panier, seuil de livraison offerte, commande", async ({ page }) => {
-  await page.goto("/categorie/sport-loisirs-et-detente");
+  await page.goto("/categorie/sport-loisirs-et-detente?vue=liste");
   const kal = page.locator("article", { hasText: `Kalimba test ${S}` });
   await expect(kal.getByRole("link", { name: "Choisir une option" })).toBeVisible();
   await expect(kal.getByRole("link", { name: "Voir le produit" })).toBeVisible();
@@ -81,7 +81,7 @@ test("parcours client : variantes, panier, seuil de livraison offerte, commande"
   await expect(page.getByText(/Plus que\s+22,10\s€/)).toBeVisible(); // 49,00 − 26,90
   await expect(page.locator("dd", { hasText: "4,90" }).first()).toBeVisible();
 
-  await page.goto("/categorie/sport-loisirs-et-detente");
+  await page.goto("/categorie/sport-loisirs-et-detente?vue=liste");
   await page.locator("article", { hasText: `Lanterne test ${S}` }).getByRole("button", { name: /Ajouter au panier/ }).click();
   await expect(page.getByRole("button", { name: /Ajouté/ }).first()).toBeVisible();
   await page.goto("/panier");
@@ -116,7 +116,7 @@ test("affichage mobile sans débordement horizontal", async ({ browser }) => {
   for (const opts of [{ ...devices["iPhone 13"] }, { ...devices["iPhone 13"], viewport: { width: 360, height: 740 } }]) {
     const ctx = await browser.newContext(opts);
     const page = await ctx.newPage();
-    for (const path of ["/", "/boutique", "/categorie/sport-loisirs-et-detente", `/produit/kalimba-test-${S}`, "/panier"]) {
+    for (const path of ["/", "/boutique", "/categorie/sport-loisirs-et-detente", "/categorie/sport-loisirs-et-detente?vue=liste", `/produit/kalimba-test-${S}`, "/panier"]) {
       await page.goto(path);
       await noHorizontalScroll(page);
     }

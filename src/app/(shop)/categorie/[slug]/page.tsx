@@ -3,13 +3,17 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { CatalogView, type SearchParams } from "@/components/shop/catalog-view";
-import Image from "next/image";
-import { isAllowedImageUrl } from "@/lib/image-hosts";
+import type { CSSProperties } from "react";
 import Link from "next/link";
-import { ShoppingBag } from "lucide-react";
+import { ArrowDown, ChevronRight, SlidersHorizontal } from "lucide-react";
+import { Chapter, Chips, dive, Mark } from "@/components/flight/chapter";
+import { SKY, universeIcon, universeTone } from "@/components/flight/palette";
+import { RayonHero } from "@/components/flight/rayon-card";
+import { Voyage, type Aisle, type Stop } from "@/components/flight/voyage";
+import { ProductCard } from "@/components/shop/product-card";
 import { JsonLd, breadcrumbJsonLd } from "@/modules/seo/jsonld";
 import { SubcategoryNav } from "@/components/shop/subcategory-nav";
-import { filledCategoryWhere } from "@/modules/catalog/repository";
+import { childPhotos, filledCategoryWhere, getNavCategories, listProducts } from "@/modules/catalog/repository";
 
 async function load(slug: string) {
   return db.category.findFirst({
@@ -38,44 +42,89 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const c = await load((await params).slug);
   if (!c) notFound();
   const crumbs = [{ name: "Accueil", path: "/" }, { name: "Catégories", path: "/categories" }, ...(c.parent ? [{ name: c.parent.name, path: `/categorie/${c.parent.slug}` }] : []), { name: c.name, path: `/categorie/${c.slug}` }];
+  const universe = c.parent?.slug ?? c.slug;
+  const query = await searchParams;
+  // Filtre, tri ou pagination : liste classique avec les filtres.
+  if (Object.keys(query).length > 0)
+    return (
+      <>
+        <JsonLd data={breadcrumbJsonLd(crumbs)} />
+        <RayonHero universe={universe} name={c.name} description={c.description} photo={c.parent ? c.imageUrl : null} crumbs={crumbs} />
+        <SubcategoryNav current={c.slug} parent={c.parent ? { name: c.parent.name, slug: c.parent.slug } : null} items={c.parent ? c.parent.children : c.children} />
+        <CatalogView basePath={`/categorie/${c.slug}`} searchParams={query} defaults={{ category: c.slug }} hideCategoryFilter heading={`Produits ${c.name}`} />
+      </>
+    );
+
+  const near = (c.parent ? c.parent.children.filter((s) => s.slug !== c.slug) : c.children).slice(0, 9);
+  const [{ items, total }, nav, photos] = await Promise.all([
+    listProducts({ category: c.slug, perPage: 48 }),
+    getNavCategories(),
+    childPhotos(near.map((s) => s.slug)),
+  ]);
+  const others = nav.filter((u) => u.slug !== universe);
+  const tone = universeTone(universe);
+  const filters = (
+    <Link href={`/categorie/${c.slug}?vue=liste`} className="aisle-all">
+      Filtrer et trier <SlidersHorizontal size={16} aria-hidden />
+    </Link>
+  );
+  const stops: (Stop | Aisle)[] = [
+    {
+      label: c.name,
+      tone,
+      icon: universeIcon(universe),
+      side: 1,
+      content: (
+        <Chapter universe={universe} side={1} name={c.name}>
+          <nav aria-label="Fil d'Ariane" className="chapter-crumbs">
+            {crumbs.slice(1, -1).map((x) => (
+              <span key={x.path}>
+                <Link href={x.path}>{x.name}</Link>
+                <ChevronRight size={14} aria-hidden />
+              </span>
+            ))}
+          </nav>
+          <h1>{c.name}</h1>
+          {c.description && <p>{c.description}</p>}
+          <Chips universe={universe} label={c.parent ? `Autres sous-rayons : ${c.parent.name}` : `Sous-rayons : ${c.name}`} items={near.map((s) => ({ slug: s.slug, name: s.name, photo: photos.get(s.slug) }))} />
+          <div className="chapter-actions">
+            <a href={`/categorie/${c.slug}?vue=liste`} className="air-cta" data-fly="1">
+              {total > 1 ? `Voir les ${total} produits` : "Voir le produit"} <ArrowDown size={20} aria-hidden />
+            </a>
+          </div>
+        </Chapter>
+      ),
+    },
+    { title: c.name, tone, cards: items.map((p, i) => <ProductCard key={p.id} product={p} priority={i < 4} />), link: filters },
+    {
+      label: "Changer de rayon",
+      tone: SKY,
+      content: (
+        <div className="flight-content next">
+          <h2>Et maintenant ?</h2>
+          <p>
+            {total > items.length ? (
+              <Link href={`/categorie/${c.slug}?page=3`}>Voir la suite de ce rayon</Link>
+            ) : (
+              "Vous avez tout vu ici. Choisissez un autre rayon, on vous y emmène."
+            )}
+          </p>
+          <nav aria-label="Autres rayons" className="next-list">
+            {others.map((u) => (
+              <Link key={u.slug} href={`/categorie/${u.slug}`} style={{ "--tone": universeTone(u.slug) } as CSSProperties} {...dive(u.slug, u.name)}>
+                <Mark icon={universeIcon(u.slug)} />
+                {u.name}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      ),
+    },
+  ];
   return (
     <>
       <JsonLd data={breadcrumbJsonLd(crumbs)} />
-      <header className="relative overflow-hidden bg-night-900 text-white">
-        <div className="bg-grid absolute inset-0" aria-hidden />
-        <div className="container-page relative grid items-center gap-6 py-10 sm:grid-cols-[1fr_auto] sm:py-14">
-          <div className="min-w-0">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-orange-500">{c.parent?.name ?? "Univers"}</p>
-            <h1 className="text-3xl font-extrabold text-white sm:text-4xl">{c.name}</h1>
-            {c.description && <p className="mt-3 max-w-2xl text-white/75">{c.description}</p>}
-          </div>
-          {c.imageUrl && (
-            <div className="relative hidden aspect-square w-40 overflow-hidden rounded-2xl border border-white/15 bg-white sm:block lg:w-52">
-              <Image src={c.imageUrl} unoptimized={!isAllowedImageUrl(c.imageUrl)} alt="" fill priority sizes="208px" className="object-cover" />
-            </div>
-          )}
-        </div>
-        <div className="route-line h-1" aria-hidden />
-      </header>
-      {!c.parent && c.children.length > 0 ? (
-        <nav aria-label={`Sous-catégories de ${c.name}`} className="container-page mt-8">
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {c.children.map((s) => (
-              <li key={s.id}>
-                <Link href={`/categorie/${s.slug}`} className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white transition hover:border-night-900/30 hover:shadow-card">
-                  <span className="relative block aspect-square w-full overflow-hidden bg-surface">
-                    {s.imageUrl ? <Image src={s.imageUrl} unoptimized={!isAllowedImageUrl(s.imageUrl)} alt="" fill sizes="(min-width:1280px) 200px, (min-width:640px) 30vw, 45vw" className="object-cover transition duration-300 group-hover:scale-105" /> : <ShoppingBag className="absolute inset-0 m-auto size-8 text-muted" aria-hidden />}
-                  </span>
-                  <span className="px-3 py-2.5 text-sm font-semibold leading-tight text-night-900">{s.name}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      ) : (
-        <SubcategoryNav current={c.slug} parent={c.parent ? { name: c.parent.name, slug: c.parent.slug } : null} items={c.parent ? c.parent.children : c.children} />
-      )}
-      <CatalogView basePath={`/categorie/${c.slug}`} searchParams={await searchParams} defaults={{ category: c.slug }} hideCategoryFilter heading={`Produits ${c.name}`} />
+      <Voyage key={c.slug} stops={stops} />
     </>
   );
 }
