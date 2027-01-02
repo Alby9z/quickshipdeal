@@ -154,7 +154,17 @@ describe("transmission des commandes à CJ", () => {
       expect(await forwardPaidCjOrders()).toEqual({ skipped: false, orders: 1 });
       expect(await forwardPaidCjOrders()).toEqual({ skipped: false, orders: 0 });
       expect(created()).toHaveLength(1);
-      expect(created()[0]!.body).toMatchObject({ payType: 3, isSandbox: 0 });
+      expect(created()[0]!.body).toMatchObject({ payType: 3, isSandbox: 0, iossType: 3, iossNumber: "CJ-IOSS" });
+    });
+
+    it("au-delà de 150 € : rien n'est envoyé à CJ, l'administrateur traite à la main", async () => {
+      await activate("live_unpaid");
+      const order = await paidCjOrder();
+      await db.order.update({ where: { id: order.id }, data: { paidAt: new Date(), subtotalCents: 15_001 } });
+      mockCj();
+      await forwardPaidCjOrders();
+      expect(created()).toHaveLength(0);
+      expect((await db.orderItem.findFirstOrThrow({ where: { orderId: order.id } })).supplierStatus).toBe("A_TRANSMETTRE_MANUELLEMENT");
     });
 
     it("n'envoie ni les anciennes commandes, ni les commandes de test, ni rien si c'est désactivé", async () => {

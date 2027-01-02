@@ -205,12 +205,12 @@ export async function placeSupplierOrders(orderId: string) {
         for (const i of cjItems) cjHandled.add(i.id);
         if (res.mode === "sandbox") {
           // Test seulement : la ligne reste à transmettre pour de vrai.
-          await db.orderItem.updateMany({ where: { id: { in: [...cjHandled] } }, data: { supplierStatus: `A_TRANSMETTRE_MANUELLEMENT (test CJ bac à sable ${res.externalOrderId})` } });
+          await db.orderItem.updateMany({ where: { id: { in: [...cjHandled] } }, data: { supplierStatus: `A_TRANSMETTRE_MANUELLEMENT (test CJ bac à sable ${res.externalOrderId}${res.importVat ? ` · ${res.importVat}` : ""})` } });
           manual += cjItems.length;
         } else {
           await db.orderItem.updateMany({ where: { id: { in: [...cjHandled] } }, data: { supplierOrderRef: res.externalOrderId, supplierStatus: res.status } });
           sent += cjItems.length;
-          await notifyAdmins({ level: "warning", type: "supplier_order_unpaid", title: `Commande ${order.number} créée chez CJ, à payer`, body: `Commande CJ ${res.externalOrderId} créée sans paiement : réglez-la sur MyCJ pour qu'elle soit expédiée.`, link: `/admin/commandes/${order.id}` });
+          await notifyAdmins({ level: "warning", type: "supplier_order_unpaid", title: `Commande ${order.number} créée chez CJ, à payer`, body: `Commande CJ ${res.externalOrderId} créée sans paiement : réglez-la sur MyCJ pour qu'elle soit expédiée.${res.importVat ? ` ${res.importVat}.` : ""}`, link: `/admin/commandes/${order.id}` });
         }
       }
     } catch (e) {

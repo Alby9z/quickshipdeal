@@ -19,6 +19,20 @@ const COUNTRY_NAMES: Record<string, string> = {
   ES: "Spain", IT: "Italy", NL: "Netherlands", PT: "Portugal", AT: "Austria", IE: "Ireland",
 };
 
+/** Pays hors TVA de l'Union européenne : l'IOSS ne s'y applique pas. */
+const NON_IOSS = new Set(["CH"]);
+/** Plafond de l'IOSS : au-delà, le client devrait payer la TVA et la douane à la livraison. */
+export const IOSS_MAX_CENTS = 15_000;
+
+/**
+ * TVA à l'importation. Les CGV promettent « aucun frais à la livraison » : la commande est déclarée avec le numéro
+ * IOSS de CJ (iossType 3), qui ajoute la TVA à la facture CJ. Sans IOSS (1), le client paierait à la livraison.
+ * CJ refuse une commande vers l'UE sans ce choix (erreur 100104 « Please enter a IOSS number »).
+ */
+export function iossFields(country: string) {
+  return NON_IOSS.has(country) ? { iossType: 1 } : { iossType: 3, iossNumber: "CJ-IOSS" };
+}
+
 type Address = { firstName?: string; lastName?: string; company?: string; line1?: string; line2?: string; postalCode?: string; city?: string; country?: string; phone?: string };
 
 export type CjOrderLine = { item: OrderItem; vid: string };
@@ -42,13 +56,15 @@ export async function resolveCjLines(supplier: Supplier, items: OrderItem[]) {
   return { lines, unresolved };
 }
 
-/** Transporteur le moins cher proposé par CJ pour ces variantes (POST /logistic/freightCalculate). */
+/** Transporteur retenu, même règle que pour les prix : le moins cher en 20 jours au plus, sinon le moins cher (POST /logistic/freightCalculate). */
 async function cheapestLogistic(from: string, to: string, lines: CjOrderLine[]) {
   const options = await cjRequest<{ logisticName: string; logisticPrice: number; logisticAging?: string }[]>("/logistic/freightCalculate", {
     method: "POST",
     body: { startCountryCode: from, endCountryCode: to, products: lines.map((l) => ({ vid: l.vid, quantity: l.item.quantity })) },
   });
-  const best = (options ?? []).filter((o) => o.logisticName).sort((a, b) => Number(a.logisticPrice) - Number(b.logisticPrice))[0];
+  const sorted = (options ?? []).filter((o) => o.logisticName).sort((a, b) => Number(a.logisticPrice) - Number(b.logisticPrice));
+  const maxDays = (o: { logisticAging?: string }) => Number.parseInt(String(o.logisticAging ?? "").split("-").pop() ?? "", 10);
+  const best = sorted.find((o) => maxDays(o) <= 20) ?? sorted[0];
   if (!best) throw new CjApiError(`Aucun transporteur CJ disponible de ${from} vers ${to} pour ces produits.`);
   return best.logisticName;
 }
@@ -72,6 +88,7 @@ export function buildCjOrderBody(order: Pick<Order, "number" | "email" | "shippi
     email: order.email,
     logisticName: opts.logisticName,
     fromCountryCode: opts.fromCountryCode,
+    ...iossFields(country),
     payType: 3, // création seule : ni panier, ni confirmation, ni paiement
     isSandbox: opts.mode === "sandbox" ? 1 : 0,
     products: lines.map((l) => ({ vid: l.vid, quantity: l.item.quantity, storeLineItemId: l.item.id })),
@@ -91,9 +108,12 @@ export async function submitCjOrder(supplier: Supplier, order: Order, items: Ord
   const { lines, unresolved } = await resolveCjLines(supplier, items);
   if (unresolved.length) throw new CjApiError(`Variante CJ introuvable pour : ${unresolved.map((i) => i.sku).join(", ")}`);
   const country = ((order.shippingAddress ?? {}) as Address).country ?? "";
+  if (!NON_IOSS.has(country) && order.subtotalCents > IOSS_MAX_CENTS)
+    throw new CjApiError("Commande de plus de 150 € : l'IOSS ne s'applique pas, le client paierait la TVA et la douane à la livraison. À traiter à la main sur MyCJ.", -1);
   const logisticName = await cheapestLogistic(fromCountryCode, country, lines);
   const body = buildCjOrderBody(order, lines, { mode: orderMode, logisticName, fromCountryCode });
-  const data = await cjRequest<{ orderId?: string; orderStatus?: string }>("/shopping/order/createOrderV2", { method: "POST", body });
+  const data = await cjRequest<{ orderId?: string; orderStatus?: string; iossAmount?: number | string | null; iossTaxHandlingFee?: number | string | null }>("/shopping/order/createOrderV2", { method: "POST", body });
   if (!data?.orderId) throw new CjApiError("CJ n'a pas renvoyé de numéro de commande.");
-  return { externalOrderId: data.orderId, status: orderMode === "sandbox" ? "CJ_BAC_A_SABLE" : `CJ_${data.orderStatus || "CREEE_NON_PAYEE"}`, mode: orderMode };
+  const importVat = data.iossAmount != null ? `TVA à l'importation ${data.iossAmount} $ + frais ${data.iossTaxHandlingFee ?? 0} $` : null;
+  return { externalOrderId: data.orderId, importVat, status: orderMode === "sandbox" ? "CJ_BAC_A_SABLE" : `CJ_${data.orderStatus || "CREEE_NON_PAYEE"}`, mode: orderMode };
 }
