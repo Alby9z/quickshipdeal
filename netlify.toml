@@ -15,5 +15,10 @@
   node_bundler = "esbuild"
   external_node_modules = ["@prisma/client", "bullmq", "ioredis", "pino", "next"]
 
+# Francfort : même ville que la base Neon (eu-central-1). Réglage possible depuis l'offre Pro.
+[functions."___netlify-server-handler"]
+  region = "fra"
+
 [functions."tache-background"]
+  region = "fra"
   included_files = ["node_modules/.prisma/client/**"]

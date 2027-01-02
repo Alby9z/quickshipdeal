@@ -8,7 +8,7 @@ describe("planification Netlify", () => {
     const day = Array.from({ length: 24 }, (_, h) => jobsForHour(h));
     expect(day.every((j) => j.includes("maintenance"))).toBe(true);
     for (const job of JOBS) expect(day.some((j) => j.includes(job))).toBe(true);
-    expect(day.filter((j) => j.includes("cj-sync"))).toHaveLength(1);
+    expect(day.filter((j) => j.includes("cj-sync"))).toHaveLength(2);
   });
   it("reste arrêtée sans activation explicite ou sans secret assez long", () => {
     expect(jobsEnabled({ JOBS_SECRET: SECRET })).toBe(false);

@@ -8,8 +8,8 @@ Le site fonctionne sur Vercel **ou** Netlify avec le même code. `vercel.json` n
 | --- | --- | --- |
 | Build | `scripts/vercel-build.sh` | `scripts/netlify-build.sh` (mêmes étapes et garde-fous) |
 | Maintenance | toutes les 15 min | toutes les heures |
-| Synchro CJ | toutes les heures | 03:07 UTC, 10 min par passage |
-| Enrichissement CJ | toutes les 3 h | 04:07 UTC, 6 min et 30 brouillons au plus (si activé) |
+| Synchro CJ | toutes les heures | 03:07 et 04:07 UTC, 12 min 30 par passage |
+| Enrichissement CJ | toutes les 3 h | 05:07 UTC, 6 min et 30 brouillons au plus (si activé) |
 | Synchro AliExpress | toutes les heures | 21:07 UTC |
 
 Le rythme est réduit pour économiser les crédits Netlify et le quota de calcul Neon. Il se règle dans `src/modules/schedules/netlify.ts`.

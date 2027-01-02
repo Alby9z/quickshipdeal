@@ -4,7 +4,7 @@ import type { ScheduleRun } from "../../src/modules/schedules/types";
 
 const RUN: Record<JobName, (meta: ScheduleRun) => Promise<unknown>> = {
   maintenance: async (m) => (await import("../../src/modules/schedules/maintenance")).runMaintenance(m),
-  "cj-sync": async (m) => (await import("../../src/modules/schedules/cj-sync")).runCjSync(m, { limit: 800, budgetMs: 600_000 }),
+  "cj-sync": async (m) => (await import("../../src/modules/schedules/cj-sync")).runCjSync(m, { limit: 800, budgetMs: 750_000 }),
   "cj-enrichissement": async (m) => (await import("../../src/modules/schedules/cj-enrichissement")).runCjEnrichissement(m, { budgetMs: 360_000, maxImports: 30 }),
   "aliexpress-sync": async (m) => (await import("../../src/modules/schedules/aliexpress-sync")).runAliExpressSync(m),
 };

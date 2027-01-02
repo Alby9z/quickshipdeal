@@ -13,10 +13,10 @@ export type JobName = (typeof JOBS)[number];
 
 export function jobsForHour(utcHour: number): JobName[] {
   const jobs: JobName[] = ["maintenance"];
-  // Une seule synchro CJ, longue (10 min), le matin avant l'ouverture : 4 h 07 à Paris en hiver, 5 h 07 en été.
-  if (utcHour === 3) jobs.push("cj-sync");
-  // Nouveaux produits (brouillons) : une heure après la synchro, seulement si la recherche est activée.
-  if (utcHour === 4) jobs.push("cj-enrichissement");
+  // Synchro CJ de toute la boutique, chaque nuit, en deux passages : 4 h 07 et 5 h 07 à Paris en hiver (une heure plus tard en été).
+  if (utcHour === 3 || utcHour === 4) jobs.push("cj-sync");
+  // Nouveaux produits (brouillons) : après la synchro, seulement si la recherche est activée.
+  if (utcHour === 5) jobs.push("cj-enrichissement");
   if (utcHour === 21) jobs.push("aliexpress-sync");
   return jobs;
 }
