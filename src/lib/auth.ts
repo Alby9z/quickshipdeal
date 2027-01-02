@@ -5,6 +5,7 @@ import { twoFactor } from "better-auth/plugins";
 import { createAuthMiddleware } from "better-auth/api";
 import { db } from "./db";
 import { env, siteUrl } from "./env";
+import { clientIpHeaders, onNetlify } from "./hosting";
 
 /**
  * Authentification Better Auth :
@@ -81,13 +82,15 @@ export const auth = betterAuth({
   advanced: {
     useSecureCookies: siteUrl().startsWith("https://"),
     defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
+    ...(onNetlify() ? { ipAddress: { ipAddressHeaders: clientIpHeaders() } } : {}),
   },
-  // Domaine principal + URLs générées par Vercel (alias de projet, branche, déploiement).
+  // Domaine principal + URLs générées par l'hébergeur (Vercel : alias de projet, branche, déploiement ; Netlify : URL du site).
   trustedOrigins: [
     siteUrl(),
     ...[process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_URL]
       .filter((h): h is string => Boolean(h))
       .map((h) => `https://${h}`),
+    ...(onNetlify() && process.env.URL?.startsWith("https://") ? [process.env.URL] : []),
   ],
   databaseHooks: {
     user: {

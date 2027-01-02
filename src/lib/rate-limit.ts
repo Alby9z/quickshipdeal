@@ -1,5 +1,6 @@
 import { redis } from "./redis";
 import { db } from "./db";
+import { clientIpHeaders } from "./hosting";
 
 const memory = new Map<string, { count: number; resetAt: number }>();
 
@@ -46,9 +47,9 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
 }
 
 export function clientIp(headers: Headers): string {
-  return (
-    headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    headers.get("x-real-ip") ||
-    "unknown"
-  );
+  for (const name of clientIpHeaders()) {
+    const ip = headers.get(name)?.split(",")[0]?.trim();
+    if (ip) return ip;
+  }
+  return "unknown";
 }

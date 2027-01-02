@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { resolveDatabaseUrls } from "./db-url";
+import { onNetlify } from "./hosting";
 
 /**
  * Variables d'environnement validées au démarrage.
@@ -137,7 +138,11 @@ export function integrationReport(): IntegrationLine[] {
       : { label: "Stockage R2", state: "optional", text: "facultatif", detail: "Non requis : les images produits sont hébergées par le fournisseur. Utile seulement pour téléverser vos propres images." },
     st.redis
       ? { label: "Tâches de fond", state: "ok", text: "Redis + worker", detail: "Files d'attente BullMQ actives." }
-      : { label: "Tâches de fond", state: "ok", text: "Vercel Schedules", detail: "Redis non requis : synchro CJ toutes les heures et maintenance toutes les 15 min (e-mails, paiements, suivi, alertes)." },
+      : onNetlify()
+        ? process.env.SCHEDULED_JOBS_ENABLED === "1" && process.env.JOBS_SECRET
+          ? { label: "Tâches de fond", state: "ok", text: "Netlify", detail: "Redis non requis : maintenance toutes les heures, synchro CJ deux fois par jour." }
+          : { label: "Tâches de fond", state: "warn", text: "arrêtées", detail: "SCHEDULED_JOBS_ENABLED et JOBS_SECRET à définir dans Netlify pour activer les tâches planifiées." }
+        : { label: "Tâches de fond", state: "ok", text: "Vercel Schedules", detail: "Redis non requis : synchro CJ toutes les heures et maintenance toutes les 15 min (e-mails, paiements, suivi, alertes)." },
   ];
 }
 

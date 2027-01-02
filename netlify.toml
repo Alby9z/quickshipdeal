@@ -1,0 +1,15 @@
+# Hébergement Netlify (voir docs/netlify.md). vercel.json reste utilisé par Vercel uniquement.
+[build]
+  command = "bash scripts/netlify-build.sh"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["@prisma/client", "bullmq", "ioredis", "pino", "next"]
+
+[functions."tache-background"]
+  included_files = ["node_modules/.prisma/client/**"]

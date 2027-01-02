@@ -7,6 +7,8 @@
 
 generator client {
   provider        = "prisma-client-js"
+  // rhel : fonctions Netlify / AWS Lambda (le build tourne sur une autre distribution).
+  binaryTargets   = ["native", "rhel-openssl-3.0.x"]
   previewFeatures = ["fullTextSearchPostgres"]
 }
 
