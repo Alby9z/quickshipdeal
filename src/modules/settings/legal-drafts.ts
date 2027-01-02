@@ -174,11 +174,11 @@ ${seller(c.business)}
 ## Destinataires et sous-traitants
 - Stripe Payments Europe (paiement) ;
 - Resend (envoi des e-mails transactionnels) ;
-- Vercel Inc. (hébergement du site) et Neon (base de données, région Union européenne — Francfort) ;
+- Netlify, Inc. (hébergement du site) et Neon (base de données, région Union européenne — Francfort) ;
 - CJdropshipping et ses transporteurs (préparation et livraison : nom, adresse, téléphone, contenu de la commande) ;
 - ${todo("tout autre prestataire (comptabilité, outil de mesure d'audience…)")}.
 
-Certains prestataires sont situés hors de l'Union européenne (États-Unis : Vercel, Resend, Stripe Inc. ; Chine/Hong Kong : CJdropshipping pour l'expédition). Ces transferts sont encadrés par le cadre de protection des données UE–États-Unis lorsque le prestataire y adhère et/ou par des clauses contractuelles types de la Commission européenne ; le transfert au fournisseur est nécessaire à l'exécution de votre commande (article 49.1.b du RGPD). ${todo("vérifier les garanties propres à chaque prestataire")}
+Certains prestataires sont situés hors de l'Union européenne (États-Unis : Netlify, Resend, Stripe Inc. ; Chine/Hong Kong : CJdropshipping pour l'expédition). Ces transferts sont encadrés par le cadre de protection des données UE–États-Unis lorsque le prestataire y adhère et/ou par des clauses contractuelles types de la Commission européenne ; le transfert au fournisseur est nécessaire à l'exécution de votre commande (article 49.1.b du RGPD). ${todo("vérifier les garanties propres à chaque prestataire")}
 
 ## Sécurité
 Connexion chiffrée (HTTPS), mots de passe hachés, double authentification disponible pour tous les comptes, limitation des tentatives de connexion, accès administrateur restreint et journalisé, aucune donnée de carte bancaire stockée sur nos serveurs.

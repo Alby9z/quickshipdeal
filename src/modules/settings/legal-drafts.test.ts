@@ -21,6 +21,11 @@ describe("projets de textes juridiques", () => {
     // Seule décision commerciale restante : qui paie le retour en cas de rétractation.
     expect(cgv.match(/\[À COMPLÉTER[^\]]*\]/g)).toEqual(["[À COMPLÉTER : frais de retour : à la charge du client (à préciser, art. L221-23) ou pris en charge par la boutique]"]);
   });
+  it("confidentialité : cite l'hébergeur actuel, pas l'ancien", () => {
+    const privacy = LEGAL_DRAFTS.privacy!(full);
+    expect(privacy).toContain("Netlify, Inc. (hébergement du site)");
+    expect(privacy).not.toContain("Vercel");
+  });
   it("données manquantes signalées, jamais inventées", () => {
     const empty = { ...full, business: businessSchema.parse({}), tax: taxSchema.parse({}), shipping: null };
     const cgv = LEGAL_DRAFTS.terms!(empty);

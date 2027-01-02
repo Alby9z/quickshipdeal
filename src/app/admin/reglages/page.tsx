@@ -14,7 +14,7 @@ const BUSINESS_FIELDS: [string, string, string?][] = [
   ["legalName", "Dénomination / nom de l'entrepreneur"], ["tradeName", "Nom commercial"], ["legalForm", "Forme juridique"], ["siren", "SIREN"], ["siret", "SIRET"],
   ["rcs", "Immatriculation RCS"], ["euid", "EUID"], ["apeCode", "Code APE"], ["createdOn", "Date de création"], ["vatNumber", "N° de TVA intracommunautaire", "Uniquement si vous êtes assujetti"],
   ["registeredAddress", "Adresse du siège (inscrite au RCS)"], ["contactAddress", "Adresse de contact"], ["returnAddress", "Adresse de retour des colis", "Adresse réelle où les clients renvoient les produits"],
-  ["email", "E-mail de contact"], ["phone", "Téléphone"], ["publicationDirector", "Directeur de la publication"], ["hostName", "Hébergeur (nom)", "ex. Vercel Inc."], ["hostAddress", "Hébergeur (adresse)"],
+  ["email", "E-mail de contact"], ["phone", "Téléphone"], ["publicationDirector", "Directeur de la publication"], ["hostName", "Hébergeur (nom)", "ex. Netlify, Inc."], ["hostAddress", "Hébergeur (adresse)"],
   ["mediatorName", "Médiateur de la consommation", "Obligatoire pour la vente aux particuliers"], ["mediatorUrl", "Site du médiateur"],
   ["facebookUrl", "Page Facebook", "https://… — affichée dans la newsletter si renseignée"], ["instagramUrl", "Compte Instagram", "https://…"], ["tiktokUrl", "Compte TikTok", "https://…"],
   ["pinterestUrl", "Compte Pinterest", "https://…"], ["youtubeUrl", "Chaîne YouTube", "https://…"],
