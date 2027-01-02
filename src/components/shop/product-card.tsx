@@ -24,7 +24,7 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
   const purchasable = product.availability !== "OUT_OF_STOCK" && product.availability !== "DISCONTINUED";
   return (
     <article className="air-product group relative flex flex-col overflow-hidden rounded-xl border border-line bg-white shadow-card transition duration-300 hover:-translate-y-0.5 hover:shadow-lift">
-      <Link href={`/produit/${product.slug}`} className="relative block aspect-square overflow-hidden bg-surface" aria-label={product.name}>
+      <Link href={`/produit/${product.slug}`} draggable={false} className="relative block aspect-square overflow-hidden bg-surface" aria-label={product.name}>
         {product.image ? (
           <Image src={product.image.url} unoptimized={!isAllowedImageUrl(product.image.url)} alt={product.image.alt} fill sizes="(min-width:1280px) 17vw, (min-width:1024px) 20vw, (min-width:768px) 25vw, 50vw" className="object-cover transition duration-500 group-hover:scale-105" priority={priority} />
         ) : (
@@ -44,7 +44,7 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
           {customerReference(product.sku) && <span className="hidden min-w-0 truncate font-mono sm:inline">Réf. {customerReference(product.sku)}</span>}
         </div>
         <h3 className="line-clamp-2 text-xs font-semibold leading-snug text-night-900 sm:text-[13px]">
-          <Link href={`/produit/${product.slug}`} className="hover:text-electric-500">{product.name}</Link>
+          <Link href={`/produit/${product.slug}`} className="air-open hover:text-electric-500" draggable={false}>{product.name}</Link>
         </h3>
         {product.ratingAverage != null && (
           <p className="flex items-center gap-1 text-[11px] text-muted">
@@ -60,15 +60,15 @@ export function ProductCard({ product, priority = false }: { product: ProductCar
           </div>
           <Badge tone={avail.tone} className="shrink-0 px-1.5 py-0 text-[10px] sm:text-[11px]">{avail.label}</Badge>
         </div>
-        <div className="flex items-center gap-1.5 pt-1">
+        <div className="relative z-[2] flex items-center gap-1.5 pt-1">
           {product.hasVariants ? (
-            <Link href={`/produit/${product.slug}`} aria-disabled={!purchasable} className="inline-flex h-8 min-w-0 flex-1 items-center whitespace-nowrap justify-center rounded-lg bg-night-900 px-2 text-xs font-semibold text-white hover:bg-electric-500">
+            <Link href={`/produit/${product.slug}`} aria-disabled={!purchasable} draggable={false} className="inline-flex h-8 min-w-0 flex-1 items-center whitespace-nowrap justify-center rounded-lg bg-night-900 px-2 text-xs font-semibold text-white hover:bg-electric-500">
               {purchasable ? <>Choisir<span className="sr-only"> une option</span></> : "Indisponible"}
             </Link>
           ) : (
             <AddToCartButton productId={product.id} disabled={!purchasable} size="sm" className="min-w-0 flex-1" buttonClassName="h-8 gap-1.5 rounded-lg px-2 text-xs [&_svg]:size-3.5" label={<>Ajouter<span className="sr-only"> au panier</span></>} />
           )}
-          <Link href={`/produit/${product.slug}`} aria-label="Voir le produit" title="Voir le produit" className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-line text-night-900 hover:bg-surface">
+          <Link href={`/produit/${product.slug}`} aria-label="Voir le produit" title="Voir le produit" draggable={false} className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-line text-night-900 hover:bg-surface">
             <Eye className="size-4" aria-hidden />
           </Link>
         </div>

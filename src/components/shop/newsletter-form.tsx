@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId } from "react";
+import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { submitWithoutReset } from "@/lib/form-submit";
 import { subscribeNewsletterAction } from "@/actions/public";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 /** Formulaire d'inscription : consentement explicite (case non pré-cochée), double opt-in, lien vers les informations RGPD. */
 export function NewsletterForm({ dark = false, source = "footer", compact = false }: { dark?: boolean; source?: "footer" | "accueil" | "boutique" | "page"; compact?: boolean }) {
   const [state, action, pending] = useActionState(subscribeNewsletterAction, null);
-  const id = useId();
+  const id = `newsletter-${source}`;
   const router = useRouter();
   // Après une inscription acceptée : page dédiée « vérifiez votre boîte de réception ».
   useEffect(() => {

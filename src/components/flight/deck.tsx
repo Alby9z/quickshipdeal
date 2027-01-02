@@ -1,10 +1,20 @@
 "use client";
 
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, Mouse, Pause, Play, RotateCcw } from "lucide-react";
+import type { Motion } from "./parcels";
 
 const clamp = (n: number, max = 1) => Math.min(max, Math.max(0, n));
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const pad = (n: number) => String(n).padStart(2, "0");
+
+// Étape quittée sur chaque page : le bouton « précédent » y ramène, même si la page est reconstruite entre-temps.
+const left = new Map<string, number>();
+let returning = false;
+if (typeof window !== "undefined")
+  window.addEventListener("popstate", () => {
+    returning = true;
+  });
 
 // Real document scroll keeps touch momentum, scroll restoration and the footer.
 // Each stop projects onto a plane in front of the visitor, with a reading zone at its centre.
@@ -12,16 +22,34 @@ export function DepthDeck({
   labels,
   children,
   catalog = false,
+  hints,
+  fly,
+  motion,
+  backdrop,
+  tones,
+  marks,
 }: {
   labels: string[];
   children: ReactNode;
   catalog?: boolean;
+  /** Texte du bouton de défilement qui mène à chaque étape. */
+  hints?: string[];
+  /** Permet à une étape (choix d'un rayon) d'emmener le visiteur à une autre. */
+  fly?: RefObject<(index: number) => void>;
+  /** Position partagée avec la scène 3D de la boutique. */
+  motion?: RefObject<Motion>;
+  backdrop?: ReactNode;
+  /** Couleur de fond de chaque étape ; le décor passe de l'une à l'autre. */
+  tones?: string[];
+  /** Repère illustré d'une étape dans la barre de navigation. */
+  marks?: ReactNode[];
 }) {
   const root = useRef<HTMLDivElement>(null);
   const move = useRef<(index: number) => void>(() => {});
   const [stop, setStop] = useState(0);
   const [paused, setPaused] = useState(false);
   const last = labels.length - 1;
+  const colors = tones?.join();
 
   useEffect(() => {
     const rail = root.current!;
@@ -33,6 +61,7 @@ export function DepthDeck({
     const jet = rail.querySelector<HTMLElement>(".flight-drone");
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     const small = matchMedia("(max-height: 490px), (max-width: 339px)");
+    const shades = colors?.split(",").map(rgb);
     let active = false,
       tick = 0,
       step = 1,
@@ -53,6 +82,9 @@ export function DepthDeck({
       touching = false;
     let drone: ReturnType<typeof import("./courier").courier> | undefined;
     let drawn = -1;
+    // Étape où le visiteur s'est posé : un geste, même appuyé, ne fait avancer que d'une étape.
+    let rest = -1,
+      wheeled = false;
     function frame(stamp: number) {
       tick = 0;
       if (!active) return;
@@ -64,7 +96,13 @@ export function DepthDeck({
       const offset = top - rail.getBoundingClientRect().top;
       const target = clamp(offset, end) / step;
       const difference = target - position;
+      const was = position;
       position += Math.abs(difference) < 0.001 ? difference : difference * (1 - Math.exp(-elapsed * 0.024));
+      if (motion) {
+        motion.current.speed += (position - was) * 1.6;
+        motion.current.x = dx;
+        motion.current.y = dy;
+      }
       const nearest = Math.round(position);
       if (current !== nearest) {
         current = nearest;
@@ -76,8 +114,14 @@ export function DepthDeck({
       const distance = position - current;
       const f = clamp((Math.abs(distance) - 0.12) / 0.76);
       const z = current + Math.sign(distance) * f;
+      if (motion) motion.current.z = z;
       if (drawn !== z) {
         drawn = z;
+        if (shades) {
+          const a = shades[Math.floor(z)]!,
+            b = shades[Math.min(last, Math.floor(z) + 1)]!;
+          stage.style.setProperty("--tone", `rgb(${a.map((v, i) => Math.round(v + (b[i]! - v) * (z % 1))).join(",")})`);
+        }
         rings.forEach((ring, i) => {
           const phase = z % 1;
           ring.style.opacity = String(Math.sin(phase * Math.PI) ** 2 * (i ? 0.68 : 0.86));
@@ -94,10 +138,11 @@ export function DepthDeck({
           p.style.opacity = String(alpha);
           p.style.transform = `translate3d(0,0,${d * (d > 0 ? 965 : 1810)}px) rotateY(${d * 3}deg)`;
           p.style.zIndex = String(last - i);
+          p.style.setProperty("--d", d.toFixed(4));
         });
         if (sky) {
           sky.style.transform = `scale(${1 + z * 0.044})`;
-          sky.style.setProperty("--veil", String(clamp(z) * 0.74));
+          sky.style.setProperty("--veil", String(clamp(z * 1.5)));
         }
       }
       const flying = drone && z < 0.87 && offset < step && offset > -stage.clientHeight && !document.hidden;
@@ -105,13 +150,17 @@ export function DepthDeck({
         t += elapsed / 1000;
         drone?.render(t, dx, dy, z);
       }
-      if (flying || Math.abs(difference) > 0.001) request();
+      const looking = motion && Math.abs(x - dx) + Math.abs(y - dy) > 0.004;
+      if (flying || looking || Math.abs(difference) > 0.001) request();
     }
     function request() {
       if (active && !tick) tick = requestAnimationFrame(frame);
     }
     function go(index: number) {
-      if (!active) return;
+      if (!active) {
+        panels[clamp(index, last)]?.scrollIntoView({ behavior: reduce.matches ? "instant" : "smooth" });
+        return;
+      }
       const start = window.scrollY + rail.getBoundingClientRect().top - top;
       jumping = true;
       window.scrollTo({ top: start + clamp(index, last) * step, behavior: "smooth" });
@@ -120,7 +169,14 @@ export function DepthDeck({
         jumping = false;
       }, 1000);
     }
-    move.current = go;
+    // Bouton, carte ou clavier : la destination demandée devient l'étape de repos.
+    const travel = (index: number) => {
+      wheeled = false;
+      rest = clamp(index, last);
+      go(index);
+    };
+    move.current = travel;
+    if (fly) fly.current = travel;
     function scrolled() {
       if (!active) return;
       direction = Math.sign(window.scrollY - before) || direction;
@@ -139,11 +195,20 @@ export function DepthDeck({
                 : direction > 0
                   ? Math.ceil(raw)
                   : Math.floor(raw);
-          go(dest);
-        } else jumping = false;
+          go(motion && wheeled && dest > rest + 1 && raw < rest + 2 ? rest + 1 : dest);
+        } else {
+          jumping = false;
+          const here = Math.round(raw);
+          if (motion && wheeled && !touching && here > rest + 1 && raw < rest + 2.05 && here <= last) go(rest + 1);
+          else {
+            rest = here;
+            wheeled = false;
+          }
+        }
       }, 175);
     }
     function key(e: KeyboardEvent) {
+      returning = false;
       if (!active || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
       if (
         (e.target as HTMLElement)?.closest(
@@ -162,7 +227,7 @@ export function DepthDeck({
           : 0;
       if (!delta || current + delta < 0 || current + delta > last) return;
       e.preventDefault();
-      go(current + delta);
+      travel(current + delta);
     }
     function layout() {
       top =
@@ -188,6 +253,16 @@ export function DepthDeck({
       if (!was) {
         position = clamp((top - rail.getBoundingClientRect().top) / step, last);
         current = -1;
+        rest = Math.round(position);
+        const back = returning && motion ? left.get(window.location.pathname) : undefined;
+        if (back !== undefined)
+          for (const delay of [0, 80, 260])
+            window.setTimeout(() => {
+              if (!enabled || !active || !returning) return;
+              rest = clamp(back, last);
+              jumping = true;
+              window.scrollTo({ top: window.scrollY + rail.getBoundingClientRect().top - top + rest * step, behavior: "instant" });
+            }, delay);
       }
       request();
     }
@@ -195,17 +270,26 @@ export function DepthDeck({
       if (e.pointerType !== "mouse") return;
       x = (e.clientX / window.innerWidth) * 2 - 1;
       y = (e.clientY / window.innerHeight) * 2 - 1;
+      if (motion) request();
+    };
+    const leave = () => {
+      returning = false;
+      if (motion && active) left.set(window.location.pathname, current);
     };
     const contact = () => {
+      returning = false;
       touching = true;
       jumping = false;
     };
     const release = () => {
+      wheeled = true;
       touching = false;
       scrolled();
     };
     const manual = () => {
+      returning = false;
       jumping = false;
+      wheeled = true;
     };
     layout();
     const ro = new ResizeObserver(layout);
@@ -239,6 +323,7 @@ export function DepthDeck({
     window.addEventListener("touchcancel", release);
     window.addEventListener("wheel", manual, { passive: true });
     window.addEventListener("keydown", key);
+    window.addEventListener("click", leave, true);
     document.addEventListener("visibilitychange", request);
     return () => {
       enabled = false;
@@ -257,23 +342,25 @@ export function DepthDeck({
       window.removeEventListener("touchcancel", release);
       window.removeEventListener("wheel", manual);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("click", leave, true);
       document.removeEventListener("visibilitychange", request);
     };
-  }, [last, catalog, paused]);
+  }, [last, catalog, paused, fly, motion, colors]);
 
   return (
-    <div ref={root} className={`flight ${catalog ? "flight-results" : "flight-home"}${paused ? " paused" : ""}`}>
-      <div className="flight-stage">
+    <div ref={root} className={`flight ${catalog ? "flight-results" : "flight-home"}${paused ? " paused" : ""}${marks ? " has-marks" : ""}`}>
+      <div className="flight-stage" style={tones && ({ "--tone": tones[0] } as CSSProperties)}>
         {!catalog && <div className="flight-sky" aria-hidden />}
+        {backdrop}
         <div className="flight-space">
-          {!catalog && (
+          {!catalog && !backdrop && (
             <>
               <div className="flight-ring" aria-hidden />
               <div className="flight-ring" aria-hidden />
             </>
           )}
           {Children.toArray(children).map((child, i) => (
-            <section key={labels[i]} aria-label={labels[i]} className="flight-panel">
+            <section key={i} aria-label={labels[i]} className="flight-panel">
               {child}
             </section>
           ))}
@@ -293,13 +380,16 @@ export function DepthDeck({
                   title={label}
                   aria-current={stop === i ? "step" : undefined}
                   aria-label={label}
-                />
+                  className={marks?.[i] ? "flight-mark" : undefined}
+                >
+                  {marks?.[i]}
+                </button>
               ))}
             </div>
           </div>
           <button type="button" className="flight-guide" onClick={() => move.current(stop === last ? 0 : stop + 1)}>
             {stop === last ? <RotateCcw size={17} /> : <Mouse size={18} />}
-            {stop === last ? "Revenir au début" : catalog ? "Produits suivants" : "Défilez pour explorer"}
+            {stop === last ? "Revenir au début" : catalog ? "Produits suivants" : (hints?.[stop + 1] ?? "Défilez pour explorer")}
             {stop !== last && <ArrowDown size={15} />}
           </button>
           <div className="flight-actions">

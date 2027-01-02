@@ -5,7 +5,8 @@ import { SHOP_TEXT } from "@/modules/seo/page-content";
 import { CatalogView, type SearchParams } from "@/components/shop/catalog-view";
 import { PageHeader } from "@/components/ui/misc";
 import { getNavCategories } from "@/modules/catalog/repository";
-import { UniverseSymbol } from "@/components/flight/symbol";
+import { RayonTile } from "@/components/flight/rayon-card";
+import { Tilt } from "@/components/flight/tilt";
 import Link from "next/link";
 import { NewsletterForm } from "@/components/shop/newsletter-form";
 
@@ -25,22 +26,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       <PageHeader eyebrow="Catalogue" title="La boutique" description="Tous nos produits, mis à jour en temps réel." />
       {showUniverses && (
         <section className="container-page mt-10" aria-labelledby="univers">
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-1 flex items-center justify-between gap-3">
             <h2 id="univers" className="text-xl font-extrabold">
-              Nos univers
+              Nos rayons
             </h2>
             <Link href="/categories" className="text-sm font-bold hover:underline">
-              Toutes les catégories →
+              Tous les rayons →
             </Link>
           </div>
-          <div className="air-departments">
+          <Tilt className="tiles">
             {universes.map((c) => (
-              <Link key={c.slug} href={`/categorie/${c.slug}`}>
-                <UniverseSymbol slug={c.slug} />
-                {c.name}
-              </Link>
+              <RayonTile key={c.slug} slug={c.slug} universe={c.slug} name={c.name} count={c.count} />
             ))}
-          </div>
+          </Tilt>
         </section>
       )}
       <CatalogView basePath="/boutique" searchParams={params} />
