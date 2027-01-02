@@ -115,5 +115,10 @@ export async function submitCjOrder(supplier: Supplier, order: Order, items: Ord
   const data = await cjRequest<{ orderId?: string; orderStatus?: string; iossAmount?: number | string | null; iossTaxHandlingFee?: number | string | null }>("/shopping/order/createOrderV2", { method: "POST", body });
   if (!data?.orderId) throw new CjApiError("CJ n'a pas renvoyé de numéro de commande.");
   const importVat = data.iossAmount != null ? `TVA à l'importation ${data.iossAmount} $ + frais ${data.iossTaxHandlingFee ?? 0} $` : null;
-  return { externalOrderId: data.orderId, importVat, status: orderMode === "sandbox" ? "CJ_BAC_A_SABLE" : `CJ_${data.orderStatus || "CREEE_NON_PAYEE"}`, mode: orderMode };
+  // Tous les montants renvoyés par CJ (produits, transport, TVA, frais, droits), pour contrôler la marge après un essai.
+  const amounts = Object.entries(data as Record<string, unknown>)
+    .filter(([k, v]) => /amount|fee|tax|tariff|duty|postage|price/i.test(k) && v != null && v !== "" && Number.isFinite(Number(v)))
+    .map(([k, v]) => `${k}=${Number(v)}`)
+    .join(", ");
+  return { externalOrderId: data.orderId, importVat, amounts, status: orderMode === "sandbox" ? "CJ_BAC_A_SABLE" : `CJ_${data.orderStatus || "CREEE_NON_PAYEE"}`, mode: orderMode };
 }

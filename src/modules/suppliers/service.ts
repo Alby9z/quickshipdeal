@@ -205,7 +205,7 @@ export async function placeSupplierOrders(orderId: string) {
         for (const i of cjItems) cjHandled.add(i.id);
         if (res.mode === "sandbox") {
           // Test seulement : la ligne reste à transmettre pour de vrai.
-          await db.orderItem.updateMany({ where: { id: { in: [...cjHandled] } }, data: { supplierStatus: `A_TRANSMETTRE_MANUELLEMENT (test CJ bac à sable ${res.externalOrderId}${res.importVat ? ` · ${res.importVat}` : ""})` } });
+          await db.orderItem.updateMany({ where: { id: { in: [...cjHandled] } }, data: { supplierStatus: `A_TRANSMETTRE_MANUELLEMENT (test CJ bac à sable ${res.externalOrderId}${res.amounts ? ` · ${res.amounts}` : ""})` } });
           manual += cjItems.length;
         } else {
           await db.orderItem.updateMany({ where: { id: { in: [...cjHandled] } }, data: { supplierOrderRef: res.externalOrderId, supplierStatus: res.status } });
