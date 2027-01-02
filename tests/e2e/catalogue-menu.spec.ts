@@ -55,6 +55,7 @@ test("ordinateur : menu Boutique avec vignettes, seules les sous-catégories gar
   await expect(page).toHaveURL(/\/categorie\/maison-eclairage/);
   await expect(page.getByRole("heading", { level: 1, name: "Éclairage" })).toBeVisible();
   await expect(page.getByText("Veilleuses et lampes d'ambiance.")).toBeVisible();
+  await page.goto("/categorie/maison-eclairage?vue=liste");
   await expect(page.getByText(`Veilleuse test ${S}-1`)).toBeVisible();
 });
 
@@ -81,8 +82,8 @@ for (const [label, opts] of [
     await page.goto("/");
     await page.getByRole("button", { name: "Menu" }).click();
     await page.getByRole("button", { name: /^Boutique/ }).click();
-    await page.getByRole("button", { name: /Maison, décoration et rangement/ }).click();
-    const link = page.getByRole("link", { name: /Éclairage/ });
+    await page.locator("#" + (await page.getByRole("button", { name: "Menu" }).getAttribute("aria-controls"))).getByRole("button", { name: /Maison, décoration et rangement/ }).click();
+    const link = page.locator("#" + (await page.getByRole("button", { name: "Menu" }).getAttribute("aria-controls"))).getByRole("link", { name: /Éclairage/ });
     await expect(link).toBeVisible();
     const box = await link.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44); // cible tactile confortable
@@ -92,6 +93,7 @@ for (const [label, opts] of [
     await link.click();
     await expect(page).toHaveURL(/\/categorie\/maison-eclairage/);
     await noHorizontalScroll(page);
+    await page.goto("/categorie/maison-eclairage?vue=liste");
     // Filtres repliés par défaut sur mobile et tablette, dépliables.
     await page.getByText("Filtres et tri").click();
     await expect(page.locator("details[open]").getByLabel("Trier par")).toBeVisible();
