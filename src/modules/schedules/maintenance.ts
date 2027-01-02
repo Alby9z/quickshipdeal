@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { withLease } from "@/lib/lease";
 import { lowStockAlerts, operationalAlerts, publishScheduledPosts, reconcilePendingOrders, remindAbandonedCarts, syncTracking } from "@/modules/maintenance/service";
+import { forwardPaidCjOrders } from "@/modules/suppliers/service";
 import { syncCjTracking } from "@/modules/suppliers/cj-tracking";
 import { retentionPurge } from "@/modules/privacy/retention";
 import { retryPendingEmails } from "@/modules/emails/service";
@@ -20,6 +21,8 @@ import type { ScheduleRun } from "./types";
 const TASKS: [string, () => Promise<unknown>][] = [
   ["reconcilePendingOrders", () => reconcilePendingOrders()],
   ["publishScheduledPosts", () => publishScheduledPosts()],
+  // Commandes payées → CJ (création sans paiement) : ne fait rien tant que la transmission est désactivée.
+  ["forwardPaidCjOrders", () => forwardPaidCjOrders()],
   ["syncCjTracking", () => syncCjTracking()],
   ["syncTracking", () => syncTracking()],
   ["lowStockAlerts", () => lowStockAlerts()],

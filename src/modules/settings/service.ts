@@ -95,6 +95,8 @@ export const cjSchema = z.object({
    * - live_unpaid : commande réelle créée chez CJ SANS paiement (payType=3), à payer ensuite sur MyCJ.
    */
   orderMode: z.enum(["off", "sandbox", "live_unpaid"]).default("off"),
+  /** Date d'activation : seules les commandes payées APRÈS cette date partent automatiquement (jamais les anciennes en masse). */
+  orderModeSince: z.string().datetime().nullable().default(null),
   /** Pays d'expédition des produits CJ (entrepôt), code à 2 lettres. */
   fromCountryCode: z.string().length(2).default("CN"),
 });

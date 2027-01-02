@@ -6,6 +6,7 @@ import { logger } from "@/lib/logger";
 import { notifyAdmins } from "@/modules/audit/service";
 import { sendEmail } from "@/modules/emails/service";
 import { enqueue, QUEUES } from "@/jobs/queues";
+import { getSetting } from "@/modules/settings/service";
 import { orderSummaryForEmail, transitionOrder } from "@/modules/orders/service";
 import { releaseOrder } from "@/modules/checkout/release";
 import { createInvoiceForOrder } from "@/modules/orders/invoice";
@@ -191,7 +192,9 @@ async function markOrderPaid(tx: Tx, s: Stripe.Checkout.Session, after: AfterCom
     // Déclenchement du traitement fournisseur (asynchrone, avec tentatives).
     const queued = await enqueue(QUEUES.supplierOrders, "place", { orderId: full.id }, `supplier-order:${full.id}`).catch(() => false);
     if (!queued) {
-      await notifyAdmins({ level: "warning", type: "supplier_order_manual", title: `Commande ${full.number} à transmettre au fournisseur`, body: "File de tâches indisponible : transmission manuelle requise.", link: `/admin/commandes/${full.id}` });
+      // Sans file de tâches (pas de Redis) : la maintenance horaire transmet les lignes CJ si la transmission est activée.
+      const auto = (await getSetting("cj")).orderMode === "live_unpaid";
+      await notifyAdmins({ level: auto ? "info" : "warning", type: "supplier_order_manual", title: auto ? `Commande ${full.number} payée : envoi à CJ dans l'heure` : `Commande ${full.number} à transmettre au fournisseur`, body: auto ? "La commande sera créée chez CJ sans paiement. Une alerte vous dira quand la régler sur MyCJ." : "Transmission automatique désactivée : transmission manuelle requise.", link: `/admin/commandes/${full.id}` });
     }
   });
 }

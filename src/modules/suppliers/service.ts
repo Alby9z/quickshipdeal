@@ -10,6 +10,7 @@ import { supplierAdapter, adapterStatus } from "@/integrations/suppliers";
 import type { SupplierCatalogItem } from "@/integrations/suppliers/adapter";
 import { notifyAdmins } from "@/modules/audit/service";
 import { notifyStatusChange, transitionOrder } from "@/modules/orders/service";
+import { getSetting } from "@/modules/settings/service";
 
 /**
  * Met à jour une référence fournisseur et, si elle est liée à un produit :
@@ -142,6 +143,32 @@ export async function runSupplierSync(supplierId: string, kind: "import" | "pric
     await notifyAdmins({ level: "error", type: "supplier_sync_failed", title: `Synchronisation ${supplier.name} en échec`, body: (e as Error).message, link: `/admin/fournisseurs/${supplier.id}` });
   }
   return sync.id;
+}
+
+/**
+ * Transmission automatique des commandes payées à CJ, lancée par la maintenance horaire (il n'y a pas de file Redis).
+ * - rien si la transmission est désactivée ou n'a pas de date d'activation ;
+ * - seulement les commandes payées après l'activation, dont les lignes CJ n'ont jamais été traitées ;
+ * - bac à sable : commandes de test uniquement ; mode réel : jamais une commande de test.
+ * Un échec n'est pas rejoué : la ligne change de statut et l'administrateur est alerté.
+ */
+export async function forwardPaidCjOrders() {
+  const { orderMode, orderModeSince } = await getSetting("cj");
+  if (orderMode === "off" || !orderModeSince) return { skipped: true as const, orders: 0 };
+  const orders = await db.order.findMany({
+    where: {
+      paymentStatus: "SUCCEEDED",
+      status: { in: ["PAID", "CONFIRMED", "SUPPLIER_PROCESSING"] },
+      paidAt: { gte: new Date(orderModeSince) },
+      isTest: orderMode === "sandbox",
+      items: { some: { supplierOrderRef: null, supplierStatus: null, supplier: { type: "CJDROPSHIPPING", isEnabled: true } } },
+    },
+    orderBy: { paidAt: "asc" },
+    select: { id: true },
+    take: 20,
+  });
+  for (const o of orders) await placeSupplierOrders(o.id);
+  return { skipped: false as const, orders: orders.length };
 }
 
 /**

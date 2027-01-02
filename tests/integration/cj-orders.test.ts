@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { makePendingOrder, resetDb } from "./helpers";
 import { importCjProduct } from "@/modules/suppliers/cj-import";
-import { placeSupplierOrders } from "@/modules/suppliers/service";
+import { forwardPaidCjOrders, placeSupplierOrders } from "@/modules/suppliers/service";
 import type { CjProductDetail } from "@/integrations/cj/catalog";
 
 // Clé factice : aucun appel réseau réel, fetch est simulé. Aucun achat ni paiement chez CJ.
@@ -139,5 +139,40 @@ describe("transmission des commandes à CJ", () => {
     calls = [];
     await placeSupplierOrders(order.id);
     expect(calls.filter((c) => c.path === "/shopping/order/createOrderV2")).toHaveLength(0);
+  });
+
+  describe("envoi automatique par la maintenance", () => {
+    const since = new Date(Date.now() - 3_600_000);
+    const activate = (orderMode: string, orderModeSince: string | null = since.toISOString()) => db.appSetting.upsert({ where: { key: "cj" }, create: { key: "cj", value: { usdToEurRate: 0.9, orderMode, orderModeSince } }, update: { value: { usdToEurRate: 0.9, orderMode, orderModeSince } } });
+    const created = () => calls.filter((c) => c.path === "/shopping/order/createOrderV2");
+
+    it("transmet une seule fois une commande payée après l'activation", async () => {
+      await activate("live_unpaid");
+      const order = await paidCjOrder();
+      await db.order.update({ where: { id: order.id }, data: { paidAt: new Date() } });
+      mockCj();
+      expect(await forwardPaidCjOrders()).toEqual({ skipped: false, orders: 1 });
+      expect(await forwardPaidCjOrders()).toEqual({ skipped: false, orders: 0 });
+      expect(created()).toHaveLength(1);
+      expect(created()[0]!.body).toMatchObject({ payType: 3, isSandbox: 0 });
+    });
+
+    it("n'envoie ni les anciennes commandes, ni les commandes de test, ni rien si c'est désactivé", async () => {
+      await activate("live_unpaid");
+      const order = await paidCjOrder();
+      mockCj();
+      await db.order.update({ where: { id: order.id }, data: { paidAt: new Date(since.getTime() - 60_000) } });
+      expect(await forwardPaidCjOrders()).toMatchObject({ orders: 0 });
+      await db.order.update({ where: { id: order.id }, data: { paidAt: new Date(), isTest: true } });
+      expect(await forwardPaidCjOrders()).toMatchObject({ orders: 0 });
+      await activate("live_unpaid", null);
+      await db.order.update({ where: { id: order.id }, data: { isTest: false } });
+      expect(await forwardPaidCjOrders()).toMatchObject({ skipped: true });
+      await activate("off");
+      expect(await forwardPaidCjOrders()).toMatchObject({ skipped: true });
+      await activate("sandbox");
+      expect(await forwardPaidCjOrders()).toMatchObject({ orders: 0 }); // une vraie commande ne part pas au bac à sable
+      expect(created()).toHaveLength(0);
+    });
   });
 });

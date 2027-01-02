@@ -415,7 +415,7 @@ export const cjOrderModeAction = adminAction("settings:write", async (user, f) =
   if (!CJ_ORDER_MODES.includes(mode)) throw new AppError("Mode de transmission inconnu.");
   if (mode === "live_unpaid" && str(f, "confirm") !== "OUI") throw new AppError("Pour créer de vraies commandes chez CJ, tapez OUI dans la case de confirmation.");
   const current = await getSetting("cj");
-  await setSetting("cj", { ...current, orderMode: mode }, user.id);
+  await setSetting("cj", { ...current, orderMode: mode, orderModeSince: mode === "off" ? null : current.orderMode === "off" ? new Date().toISOString() : (current.orderModeSince ?? new Date().toISOString()) }, user.id);
   await audit({ actorId: user.id, action: "settings.cj_order_mode", entityType: "AppSetting", entityId: "cj", changes: { from: current.orderMode, to: mode } });
   const label = { off: "désactivée", sandbox: "en bac à sable CJ (tests, aucun achat)", live_unpaid: "activée : commandes créées chez CJ sans paiement" }[mode];
   return { message: `Transmission des commandes à CJ ${label}.`, revalidate: [`/admin/fournisseurs/${supplierId}`] };
