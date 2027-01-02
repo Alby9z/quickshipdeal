@@ -7,6 +7,10 @@
   NODE_VERSION = "22"
   NEXT_TELEMETRY_DISABLED = "1"
 
+# Sans cette déclaration, un envoi direct (hors GitHub) ne charge pas le moteur Next.js : toutes les pages répondent 404.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
 [functions]
   node_bundler = "esbuild"
   external_node_modules = ["@prisma/client", "bullmq", "ioredis", "pino", "next"]
