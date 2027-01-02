@@ -27,12 +27,12 @@ async function waitForDatabase() {
   }
 }
 
-export async function runCjSync(meta: ScheduleRun) {
+export async function runCjSync(meta: ScheduleRun, { limit = 200, budgetMs = 190_000 }: { limit?: number; budgetMs?: number } = {}) {
   await waitForDatabase();
   // Taux USD → EUR (BCE) avant la synchro ; en cas d'échec, le dernier taux enregistré reste utilisé.
   const fx = await refreshUsdToEurRate().catch((e: Error) => ({ status: "error" as const, reason: e.message }));
   if (fx.status !== "recent") logger.info({ schedule: meta.name, fx }, "Taux USD → EUR");
-  const r = await syncCjProducts({ limit: 200, budgetMs: 190_000, minIntervalMs: 50 * 60_000 });
+  const r = await syncCjProducts({ limit, budgetMs, minIntervalMs: 50 * 60_000 });
   logger.info({ schedule: meta.name, executionId: meta.executionId, ...r }, "Synchronisation CJ planifiée");
   const supplier = await db.supplier.findFirst({ where: { type: "CJDROPSHIPPING", deletedAt: null, isEnabled: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
   if (r.status === "done" && supplier) {

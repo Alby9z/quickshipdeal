@@ -46,11 +46,9 @@ function throttled<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(async () => {
     const wait = lastCall + MIN_INTERVAL_MS - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    try {
-      return await fn();
-    } finally {
-      lastCall = Date.now();
-    }
+    // Compté au départ de chaque appel : la limite CJ porte sur le nombre d'appels lancés par seconde.
+    lastCall = Date.now();
+    return fn();
   });
   queue = run.catch(() => undefined);
   return run;

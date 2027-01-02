@@ -11,4 +11,4 @@ export const maxDuration = 300;
 // Même région que la base Neon (Francfort).
 export const preferredRegion = "fra1";
 
-export const POST = handleSchedule(runCjSync);
+export const POST = handleSchedule((m) => runCjSync(m));

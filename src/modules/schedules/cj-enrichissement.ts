@@ -16,7 +16,7 @@ import type { ScheduleRun } from "./types";
 const BUDGET_MS = 700_000;
 const LOCK_MS = 790_000;
 
-export async function runCjEnrichissement(meta: ScheduleRun) {
+export async function runCjEnrichissement(meta: ScheduleRun, { budgetMs = BUDGET_MS, maxImports }: { budgetMs?: number; maxImports?: number } = {}) {
   const { autoDiscoveryUntil } = await getSetting("catalog");
   if (!autoDiscoveryUntil || new Date(autoDiscoveryUntil).getTime() < Date.now()) return;
   const supplier = await db.supplier.findFirst({ where: { type: "CJDROPSHIPPING", deletedAt: null, isEnabled: true }, orderBy: { createdAt: "asc" }, select: { id: true } });
@@ -26,8 +26,8 @@ export async function runCjEnrichissement(meta: ScheduleRun) {
     logger.info({ schedule: meta.name }, "Enrichissement CJ déjà en cours : passage ignoré");
     return;
   }
-  await logDiscoveryRun(supplier.id, { phase: "start", budgetMs: BUDGET_MS, only: null });
-  const r = await runDiscovery(supplier.id, BUDGET_MS, null);
+  await logDiscoveryRun(supplier.id, { phase: "start", budgetMs, only: null });
+  const r = await runDiscovery(supplier.id, budgetMs, null, maxImports);
   await audit({ action: "supplier.cj_discovery_done", entityType: "Supplier", entityId: supplier.id, changes: { ...r, scheduled: true } });
   logger.info({ schedule: meta.name, executionId: meta.executionId, ...r }, "Enrichissement CJ planifié");
 }

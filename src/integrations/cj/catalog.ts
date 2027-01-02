@@ -138,7 +138,8 @@ function parseOptions(keyLabel: string | null, value: string | null): Record<str
 
 function variantInventory(v: Record<string, unknown>): number | null {
   const inv = v.inventories;
-  if (!Array.isArray(inv)) return n(v.inventoryNum ?? v.variantInventory);
+  // Liste absente ou vide : stock inconnu, jamais supposé nul.
+  if (!Array.isArray(inv) || !inv.length) return n(v.inventoryNum ?? v.variantInventory);
   return inv.reduce((sum: number, i: Record<string, unknown>) => sum + (n(i.totalInventory) ?? 0), 0);
 }
 
@@ -156,8 +157,8 @@ export function parseVariantInventories(data: RawPidInventory | null | undefined
 
 /**
  * Détail produit (GET /product/query?pid=…) : images, description, variantes, prix fournisseur.
- * Le détail ne renvoie pas le stock des variantes : il est lu à part. Si cette lecture échoue,
- * le stock reste inconnu (null) plutôt que d'être supposé.
+ * Le stock n'est lu à part que si le détail ne le donne pas pour toutes les variantes (un appel CJ de moins).
+ * Si cette lecture échoue, le stock reste inconnu (null) plutôt que d'être supposé.
  */
 /** Stock réel des variantes d'un produit CJ (vide si la lecture échoue : stock inconnu, jamais supposé). */
 export async function getCjStock(pid: string): Promise<Map<string, number>> {
@@ -175,9 +176,11 @@ export function withStock(detail: CjProductDetail, stock: Map<string, number>): 
 
 export async function getCjProduct(pid: string, opts: { stock?: boolean } = {}): Promise<CjProductDetail> {
   const p = await cjRequest<Record<string, unknown>>("/product/query", { query: { pid } });
-  const stock = opts.stock === false ? new Map<string, number>() : await getCjStock(String(p.pid ?? pid));
+  const rawVariants = (p.variants as Record<string, unknown>[] | undefined) ?? [];
+  const stockKnown = rawVariants.length > 0 && rawVariants.every((v) => variantInventory(v) != null);
+  const stock = opts.stock === false || stockKnown ? new Map<string, number>() : await getCjStock(String(p.pid ?? pid));
   const keyLabel = s(p.productKeyEn) ?? s(p.variantKeyEn);
-  const variants: CjVariant[] = ((p.variants as Record<string, unknown>[] | undefined) ?? []).map((v) => ({
+  const variants: CjVariant[] = rawVariants.map((v) => ({
     vid: String(v.vid ?? ""),
     sku: s(v.variantSku) ?? String(v.vid ?? ""),
     name: s(v.variantNameEn) ?? s(v.variantName) ?? s(v.variantKey) ?? "Variante",

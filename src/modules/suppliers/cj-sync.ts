@@ -78,9 +78,9 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
   if (!supplier.isEnabled) return { status: "skipped", reason: "Fournisseur CJ désactivé" };
   if (!supplierAdapter("CJDROPSHIPPING").configured()) return { status: "skipped", reason: "CJ_API_KEY absente" };
 
-  // Une synchro en cours (moins de 10 min) ou trop récente : on ne relance pas.
+  // Une synchro en cours (moins de 15 min) ou trop récente : on ne relance pas.
   const recent = await db.supplierSync.findFirst({ where: { supplierId: supplier.id, kind: CJ_SYNC_KIND }, orderBy: { createdAt: "desc" } });
-  if (recent?.status === "RUNNING" && recent.createdAt.getTime() > Date.now() - 10 * 60_000) return { status: "skipped", reason: "Synchronisation déjà en cours" };
+  if (recent?.status === "RUNNING" && recent.createdAt.getTime() > Date.now() - 15 * 60_000) return { status: "skipped", reason: "Synchronisation déjà en cours" };
   if (minIntervalMs > 0 && recent && recent.createdAt.getTime() > Date.now() - minIntervalMs) return { status: "skipped", reason: "Synchronisation récente" };
 
   const { usdToEurRate, previousUsdToEurRate } = await getSetting("cj");
@@ -102,6 +102,20 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
   const sync = await db.supplierSync.create({ data: { supplierId: supplier.id, kind: CJ_SYNC_KIND, status: "RUNNING", startedAt: new Date(), triggeredById } });
   let products = 0, updated = 0, priceChanges = 0, errors = 0, removed = 0;
   const log: string[] = [];
+  // L'écriture en base d'un produit se fait pendant la lecture du suivant chez CJ (une seule à la fois) :
+  // la limite d'un appel CJ par seconde reste respectée, sans attendre la base entre deux appels.
+  let writing: Promise<void> = Promise.resolve();
+  const write = async (pid: string, cj: CjProductDetail) => {
+    try {
+      const r = await db.$transaction((tx) => applyCjProduct(tx, supplier, pid, cj, usdToEurRate, previousUsdToEurRate), { timeout: 30_000 });
+      updated += r.updated;
+      priceChanges += r.priceChanges;
+      if (r.missing.length && log.length < 100) log.push(`${pid} : variante(s) absente(s) chez CJ → ${r.missing.join(", ")}`);
+    } catch (e) {
+      errors++;
+      if (log.length < 100) log.push(`${pid} : ${(e as Error).message}`);
+    }
+  };
   for (const pid of pids) {
     if (Date.now() - started > budgetMs) {
       log.push(`Arrêt après ${products} produit(s) : temps imparti atteint, la suite au prochain passage.`);
@@ -110,10 +124,8 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
     products++;
     try {
       const cj = await withRetry(() => fetchProduct(pid), retryDelayMs);
-      const r = await db.$transaction((tx) => applyCjProduct(tx, supplier, pid, cj, usdToEurRate, previousUsdToEurRate), { timeout: 30_000 });
-      updated += r.updated;
-      priceChanges += r.priceChanges;
-      if (r.missing.length && log.length < 100) log.push(`${pid} : variante(s) absente(s) chez CJ → ${r.missing.join(", ")}`);
+      await writing;
+      writing = write(pid, cj);
     } catch (e) {
       const message = (e as Error).message;
       if (isRemovedAtCj(message)) {
@@ -131,6 +143,7 @@ export async function syncCjProducts(opts: CjSyncOptions = {}): Promise<CjSyncRe
       }
     }
   }
+  await writing;
   if (removed) log.push(`${removed} produit(s) retiré(s) de la vente car supprimé(s) ou indisponible(s) chez CJ.`);
   const status = errors === 0 ? "SUCCESS" : errors === products ? "FAILED" : "PARTIAL";
   await db.supplierSync.update({

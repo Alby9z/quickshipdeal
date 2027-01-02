@@ -112,7 +112,7 @@ export default async function SupplierDetail({ params, searchParams }: { params:
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-semibold text-night-900">Synchronisation automatique (deux fois par jour)</dt>
+                  <dt className="font-semibold text-night-900">Synchronisation automatique (chaque matin)</dt>
                   <dd className="text-muted">
                     {!cjLastSync ? (
                       <><Badge tone="amber">Aucune encore</Badge> Elle démarre dès qu&apos;un produit CJ est importé et que le taux USD → EUR est renseigné.</>
@@ -148,7 +148,7 @@ export default async function SupplierDetail({ params, searchParams }: { params:
               {canWrite && status !== "not_configured" && (
                 <AdminForm action={cjTestConnectionAction} submit="Tester la connexion"><input type="hidden" name="supplierId" value={s.id} /></AdminForm>
               )}
-              <p className="mt-4 text-sm text-muted">Prix d&apos;achat et stocks des produits importés : mis à jour automatiquement deux fois par jour, environ 65 produits à chaque passage.</p>
+              <p className="mt-4 text-sm text-muted">Prix d&apos;achat et stocks des produits importés : mis à jour automatiquement chaque matin vers 4 h, les moins récemment vérifiés d&apos;abord.</p>
               {canWrite && status !== "not_configured" && (
                 <AdminForm action={cjSyncNowAction} submit="Synchroniser maintenant"><input type="hidden" name="supplierId" value={s.id} /></AdminForm>
               )}

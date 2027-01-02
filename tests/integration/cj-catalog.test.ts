@@ -29,6 +29,18 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("détail produit CJ", () => {
+  it("ne relit pas le stock quand le détail le donne pour toutes les variantes", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async (input: URL | string) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/getAccessToken")) return ok({ accessToken: "tok", accessTokenExpiryDate: new Date(Date.now() + 86_400_000).toISOString() });
+      if (path.endsWith("/getInventoryByPid")) calls++;
+      return ok({ ...detail, variants: detail.variants.map((v, i) => ({ ...v, inventories: [{ countryCode: "CN", totalInventory: i * 5 }] })) });
+    });
+    const p = await getCjProduct("P1");
+    expect(p.variants.map((v) => v.inventory)).toEqual([0, 5]);
+    expect(calls).toBe(0);
+  });
   it("lit le stock réel de chaque variante (tous entrepôts) quand le détail ne le donne pas", async () => {
     mock(() =>
       ok({

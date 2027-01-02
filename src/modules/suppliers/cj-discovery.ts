@@ -76,8 +76,10 @@ export async function countsByCategory(supplierId: string) {
  * Un passage d'enrichissement, borné dans le temps. Les sous-catégories les moins fournies passent en premier.
  * Journalise chaque produit examiné (importé ou écarté, avec la raison).
  */
-export async function runDiscovery(supplierId: string, budgetMs: number, onlySlug?: string | null) {
+export async function runDiscovery(supplierId: string, budgetMs: number, onlySlug?: string | null, maxImports = Infinity) {
   const started = Date.now();
+  let importedTotal = 0;
+  const over = () => importedTotal >= maxImports || Date.now() - started > budgetMs;
   const { targetPerCategory, minCostUsd, maxCostUsd } = await getSetting("catalog");
   const opts = { minCents: Math.round(minCostUsd * 100), maxCents: Math.round(maxCostUsd * 100) };
   const subs = await db.category.findMany({ where: { parentId: { not: null }, isVisible: true, ...(onlySlug ? { slug: onlySlug } : {}) }, select: { id: true, slug: true } });
@@ -97,14 +99,14 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
   // Quota quotidien CJ épuisé : on arrête tout pour laisser la synchronisation reprendre dès sa remise à zéro.
   let quotaExhausted = false;
   for (const cat of queue) {
-    if (quotaExhausted) break;
+    if (quotaExhausted || over()) break;
     let need = targetPerCategory - cat.have;
     summary[cat.slug] = { imported: 0, skipped: 0 };
     for (const keyWord of await keywordsFor(cat.slug)) {
-      if (quotaExhausted || need <= 0 || Date.now() - started > budgetMs) break;
+      if (quotaExhausted || need <= 0 || over()) break;
       let marginMisses = 0; // un mot-clé qui ne remonte que des articles déficitaires est abandonné
       for (const page of [1, 2]) {
-        if (quotaExhausted || need <= 0 || Date.now() - started > budgetMs) break;
+        if (quotaExhausted || need <= 0 || over()) break;
         let items: CjProductSummary[] = [];
         try {
           items = (await searchCjProducts({ keyWord, page, size: 40 })).items;
@@ -115,7 +117,7 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
         if (!items.length) break;
         if (marginMisses > 12) break;
         for (const item of items) {
-          if (quotaExhausted || need <= 0 || Date.now() - started > budgetMs || marginMisses > 12) break;
+          if (quotaExhausted || need <= 0 || over() || marginMisses > 12) break;
           if (seen.has(item.pid)) continue;
           seen.add(item.pid);
           const fp = titleFingerprint(item.name);
@@ -140,6 +142,7 @@ export async function runDiscovery(supplierId: string, budgetMs: number, onlySlu
           if (outcome.status === "imported") {
             marginMisses = 0;
             need--;
+            importedTotal++;
             summary[cat.slug]!.imported++;
           } else summary[cat.slug]!.skipped++;
           // Les écarts du pré-filtre ne sont pas journalisés un par un (volume) ; les contrôles complets le sont.
